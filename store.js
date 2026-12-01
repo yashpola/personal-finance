@@ -75,6 +75,15 @@
     '#84cc16'
   ];
 
+  const CUSTOM_CATEGORY_COLORS = [
+    '#14b8a6',
+    '#f59e0b',
+    '#6366f1',
+    '#ef4444',
+    '#84cc16',
+    '#06b6d4'
+  ];
+
   const CURRENCIES = [
     { code: 'SGD', symbol: 'S$', label: 'SGD (S$)' },
     { code: 'USD', symbol: '$', label: 'USD ($)' },
@@ -203,11 +212,13 @@
         syncInvestmentsWithBalance: false,
         theme: 'system'
       },
+      customCategories: [],
       customSubcategories: createEmptyCustomSubcategories(),
       customTags: [],
       balance: {
         baseAmount: 0,
         incomes: [],
+        adjustments: [],
         investmentTransfers: []
       },
       expenses: [],
@@ -229,18 +240,27 @@
     return slug || `custom_${Date.now().toString(36)}`;
   }
 
-  function getCategory(categoryId) {
-    return EXPENSE_CATEGORIES.find((c) => c.id === categoryId) || null;
+  function getAllCategories(state) {
+    const custom = state && Array.isArray(state.customCategories) ? state.customCategories : [];
+    return [
+      ...EXPENSE_CATEGORIES.map((c) => ({ ...c, isCustom: false })),
+      ...custom.map((c) => ({ ...c, isCustom: true }))
+    ];
+  }
+
+  function getCategory(categoryId, state) {
+    return getAllCategories(state).find((c) => c.id === categoryId) || null;
   }
 
   function getSubcategoriesForCategory(state, categoryId) {
-    const cat = getCategory(categoryId);
+    const cat = getCategory(categoryId, state);
     if (!cat) return [];
     const custom = state && state.customSubcategories && Array.isArray(state.customSubcategories[categoryId])
       ? state.customSubcategories[categoryId]
       : [];
+    const builtIn = Array.isArray(cat.subcategories) ? cat.subcategories : [];
     return [
-      ...cat.subcategories.map((s) => ({ ...s, isCustom: false })),
+      ...builtIn.map((s) => ({ ...s, isCustom: false })),
       ...custom.map((s) => ({ ...s, isCustom: true }))
     ];
   }
@@ -263,10 +283,12 @@
     return found || { id: tagId, label: tagId, color: '#64748b', isCustom: true };
   }
 
-  function isValidCategorySubcategory(categoryId, subcategoryId, customSubcategories) {
-    const cat = getCategory(categoryId);
+  function isValidCategorySubcategory(categoryId, subcategoryId, customSubcategories, customCategories) {
+    const fakeState = { customCategories: customCategories || [] };
+    const cat = getCategory(categoryId, fakeState);
     if (!cat) return false;
-    if (cat.subcategories.some((s) => s.id === subcategoryId)) return true;
+    const builtIn = Array.isArray(cat.subcategories) ? cat.subcategories : [];
+    if (builtIn.some((s) => s.id === subcategoryId)) return true;
     if (customSubcategories && Array.isArray(customSubcategories[categoryId])) {
       return customSubcategories[categoryId].some((s) => s.id === subcategoryId);
     }
@@ -308,11 +330,45 @@
       }
     }
 
+    if (Array.isArray(raw.customCategories)) {
+      const seenCatIds = new Set(EXPENSE_CATEGORIES.map((c) => c.id));
+      base.customCategories = raw.customCategories
+        .filter((c) => c && typeof c === 'object' && String(c.label || '').trim())
+        .map((c, idx) => {
+          const label = String(c.label).trim().slice(0, 40);
+          const id = typeof c.id === 'string' && c.id.trim() ? c.id.trim() : slugifyLabel(label);
+          const color = typeof c.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(c.color)
+            ? c.color
+            : CUSTOM_CATEGORY_COLORS[idx % CUSTOM_CATEGORY_COLORS.length];
+          const subs = Array.isArray(c.subcategories) && c.subcategories.length > 0
+            ? c.subcategories
+                .filter((s) => s && typeof s === 'object' && String(s.label || '').trim())
+                .map((s) => {
+                  const sLabel = String(s.label).trim().slice(0, 40);
+                  const sId = typeof s.id === 'string' && s.id.trim() ? s.id.trim() : slugifyLabel(sLabel);
+                  return { id: sId, label: sLabel };
+                })
+            : [{ id: 'general', label: 'General' }];
+          return {
+            id,
+            label,
+            color,
+            subcategories: subs.length > 0 ? subs : [{ id: 'general', label: 'General' }]
+          };
+        })
+        .filter((c) => {
+          if (seenCatIds.has(c.id)) return false;
+          seenCatIds.add(c.id);
+          return true;
+        });
+    }
+
     if (raw.customSubcategories && typeof raw.customSubcategories === 'object') {
-      for (const cat of EXPENSE_CATEGORIES) {
+      const allCats = [...EXPENSE_CATEGORIES, ...base.customCategories];
+      for (const cat of allCats) {
         const list = raw.customSubcategories[cat.id];
         if (!Array.isArray(list)) continue;
-        const seenIds = new Set(cat.subcategories.map((s) => s.id));
+        const seenIds = new Set((cat.subcategories || []).map((s) => s.id));
         base.customSubcategories[cat.id] = list
           .filter((s) => s && typeof s === 'object' && String(s.label || '').trim())
           .map((s) => {
@@ -360,6 +416,17 @@
             date: typeof inc.date === 'string' && inc.date ? inc.date : todayISO()
           }));
       }
+      if (Array.isArray(raw.balance.adjustments)) {
+        base.balance.adjustments = raw.balance.adjustments
+          .filter((adj) => adj && typeof adj === 'object' && Number.isFinite(Number(adj.amount)) && Number(adj.amount) !== 0)
+          .map((adj) => ({
+            id: typeof adj.id === 'string' && adj.id ? adj.id : createId('adj'),
+            amount: roundMoney(adj.amount),
+            date: typeof adj.date === 'string' && adj.date ? adj.date : todayISO(),
+            note: String(adj.note || '').trim().slice(0, 140),
+            createdAt: typeof adj.createdAt === 'string' ? adj.createdAt : new Date().toISOString()
+          }));
+      }
       if (Array.isArray(raw.balance.investmentTransfers)) {
         base.balance.investmentTransfers = raw.balance.investmentTransfers
           .filter((tx) => tx && typeof tx === 'object' && Number.isFinite(Number(tx.amount)) && Number(tx.amount) !== 0)
@@ -378,7 +445,7 @@
           exp &&
           typeof exp === 'object' &&
           toPositiveNumber(exp.amount) > 0 &&
-          isValidCategorySubcategory(exp.category, exp.subcategory, base.customSubcategories) &&
+          isValidCategorySubcategory(exp.category, exp.subcategory, base.customSubcategories, base.customCategories) &&
           isValidTag(exp.tag, base.customTags)
         ))
         .map((exp) => ({
@@ -544,18 +611,22 @@
     const totalInvestments = roundMoney(totalBonds + totalEtfs + totalStocks);
     const totalInvestmentsCost = roundMoney(totalBonds + totalEtfsCost + totalStocksCost);
 
+    const totalBalanceAdjustments = roundMoney(
+      (state.balance.adjustments || []).reduce((sum, adj) => sum + roundMoney(adj.amount), 0)
+    );
     const totalInvestmentTransfers = roundMoney(
       (state.balance.investmentTransfers || []).reduce((sum, tx) => sum + roundMoney(tx.amount), 0)
     );
     const deduct = Boolean(state.settings && state.settings.deductInvestmentsFromBalance);
     const cashBalance = roundMoney(
-      baseBalance + totalIncome - totalExpenses + totalInvestmentTransfers - (deduct ? totalInvestments : 0)
+      baseBalance + totalIncome - totalExpenses + totalInvestmentTransfers + totalBalanceAdjustments - (deduct ? totalInvestments : 0)
     );
     const netWorth = roundMoney(cashBalance + totalInvestments);
 
     const allTags = getAllTags(state);
+    const allCategories = getAllCategories(state);
     const byCategory = {};
-    for (const cat of EXPENSE_CATEGORIES) {
+    for (const cat of allCategories) {
       const subTotals = {};
       for (const sub of getSubcategoriesForCategory(state, cat.id)) {
         subTotals[sub.id] = 0;
@@ -600,6 +671,7 @@
       baseBalance,
       totalIncome,
       totalExpenses,
+      totalBalanceAdjustments,
       totalInvestmentTransfers,
       cashBalance,
       totalBonds,
@@ -624,7 +696,8 @@
       ? Math.round(((summary.totalIncome - summary.totalExpenses) / summary.totalIncome) * 1000) / 10
       : null;
 
-    const categoryMatrix = EXPENSE_CATEGORIES.map((cat) => {
+    const allCategories = getAllCategories(state);
+    const categoryMatrix = allCategories.map((cat) => {
       const b = summary.byCategory[cat.id];
       const sharePct = summary.totalExpenses > 0
         ? Math.round((b.total / summary.totalExpenses) * 1000) / 10
@@ -670,7 +743,7 @@
     const topSubcategory = allSubs[0] || null;
 
     const subStatsMap = new Map();
-    for (const cat of EXPENSE_CATEGORIES) {
+    for (const cat of allCategories) {
       for (const sub of getSubcategoriesForCategory(state, cat.id)) {
         const key = `${cat.id}::${sub.id}`;
         subStatsMap.set(key, {
@@ -694,7 +767,7 @@
     for (const exp of state.expenses) {
       const key = `${exp.category}::${exp.subcategory}`;
       if (!subStatsMap.has(key)) {
-        const cat = getCategory(exp.category);
+        const cat = getCategory(exp.category, state);
         subStatsMap.set(key, {
           categoryId: exp.category,
           categoryLabel: cat ? cat.label : exp.category,
@@ -815,8 +888,59 @@
     };
   }
 
+  function makeUniqueId(label, existingItems) {
+    let id = slugifyLabel(label);
+    const usedIds = new Set(existingItems.map((item) => item.id));
+    if (usedIds.has(id)) {
+      let n = 2;
+      while (usedIds.has(`${id}_${n}`)) n += 1;
+      id = `${id}_${n}`;
+    }
+    return id;
+  }
+
+  function addCustomCategory(state, label, initialSubcategoryLabel) {
+    const cleanLabel = String(label || '').trim().slice(0, 40);
+    if (!cleanLabel) throw new Error('Category name is required.');
+
+    const existing = getAllCategories(state);
+    const duplicate = existing.find((c) => c.label.toLowerCase() === cleanLabel.toLowerCase());
+    if (duplicate) {
+      return { state, category: duplicate };
+    }
+
+    const id = makeUniqueId(cleanLabel, existing);
+    const prevCustom = Array.isArray(state.customCategories) ? state.customCategories : [];
+    const color = CUSTOM_CATEGORY_COLORS[prevCustom.length % CUSTOM_CATEGORY_COLORS.length];
+
+    const subLabel = String(initialSubcategoryLabel || '').trim().slice(0, 40) || 'General';
+    const subObj = { id: slugifyLabel(subLabel), label: subLabel };
+    const nextCat = { id, label: cleanLabel, color, subcategories: [subObj] };
+
+    const nextState = {
+      ...state,
+      customCategories: [...prevCustom, nextCat],
+      customSubcategories: {
+        ...(state.customSubcategories || createEmptyCustomSubcategories()),
+        [id]: (state.customSubcategories && state.customSubcategories[id]) || []
+      }
+    };
+    return { state: nextState, category: nextCat };
+  }
+
+  function deleteCustomCategory(state, categoryId) {
+    const prevCustom = Array.isArray(state.customCategories) ? state.customCategories : [];
+    const nextSubs = { ...(state.customSubcategories || createEmptyCustomSubcategories()) };
+    delete nextSubs[categoryId];
+    return {
+      ...state,
+      customCategories: prevCustom.filter((c) => c.id !== categoryId),
+      customSubcategories: nextSubs
+    };
+  }
+
   function addCustomSubcategory(state, categoryId, label) {
-    const cat = getCategory(categoryId);
+    const cat = getCategory(categoryId, state);
     if (!cat) throw new Error('Invalid expense category.');
     const cleanLabel = String(label || '').trim().slice(0, 40);
     if (!cleanLabel) throw new Error('Subcategory name is required.');
@@ -827,14 +951,7 @@
       return { state, subcategory: duplicate };
     }
 
-    let id = slugifyLabel(cleanLabel);
-    const usedIds = new Set(existing.map((s) => s.id));
-    if (usedIds.has(id)) {
-      let n = 2;
-      while (usedIds.has(`${id}_${n}`)) n += 1;
-      id = `${id}_${n}`;
-    }
-
+    const id = makeUniqueId(cleanLabel, existing);
     const nextSub = { id, label: cleanLabel };
     const prevCustom = (state.customSubcategories && state.customSubcategories[categoryId]) || [];
     const nextState = {
@@ -868,14 +985,7 @@
       return { state, tag: duplicate };
     }
 
-    let id = slugifyLabel(cleanLabel);
-    const usedIds = new Set(existing.map((t) => t.id));
-    if (usedIds.has(id)) {
-      let n = 2;
-      while (usedIds.has(`${id}_${n}`)) n += 1;
-      id = `${id}_${n}`;
-    }
-
+    const id = makeUniqueId(cleanLabel, existing);
     const prevCustom = Array.isArray(state.customTags) ? state.customTags : [];
     const color = CUSTOM_TAG_COLORS[prevCustom.length % CUSTOM_TAG_COLORS.length];
     const nextTag = { id, label: cleanLabel, color };
@@ -899,7 +1009,7 @@
   function addExpense(state, input) {
     const amount = roundMoney(input.amount);
     if (amount <= 0) throw new Error('Expense amount must be greater than zero.');
-    if (!isValidCategorySubcategory(input.category, input.subcategory, state.customSubcategories)) {
+    if (!isValidCategorySubcategory(input.category, input.subcategory, state.customSubcategories, state.customCategories)) {
       throw new Error('Invalid expense category or subcategory.');
     }
     if (!isValidTag(input.tag, state.customTags)) {
@@ -938,7 +1048,7 @@
     };
 
     if (next.amount <= 0) throw new Error('Expense amount must be greater than zero.');
-    if (!isValidCategorySubcategory(next.category, next.subcategory, state.customSubcategories)) {
+    if (!isValidCategorySubcategory(next.category, next.subcategory, state.customSubcategories, state.customCategories)) {
       throw new Error('Invalid expense category or subcategory.');
     }
     if (!isValidTag(next.tag, state.customTags)) {
@@ -973,6 +1083,47 @@
     return {
       ...state,
       expenses: [repeated, ...state.expenses]
+    };
+  }
+
+  function addBalanceAdjustment(state, input) {
+    const rawAmt = Number(input.amount);
+    if (!Number.isFinite(rawAmt) || roundMoney(rawAmt) === 0) {
+      throw new Error('Correction amount must be non-zero.');
+    }
+    let signedAmount = roundMoney(rawAmt);
+    if (input.direction === 'down' || input.direction === 'subtract') {
+      signedAmount = -Math.abs(signedAmount);
+    } else if (input.direction === 'up' || input.direction === 'add') {
+      signedAmount = Math.abs(signedAmount);
+    }
+
+    const adj = {
+      id: createId('adj'),
+      amount: signedAmount,
+      date: input.date || todayISO(),
+      note: String(input.note || '').trim().slice(0, 140),
+      createdAt: new Date().toISOString()
+    };
+
+    const prev = Array.isArray(state.balance.adjustments) ? state.balance.adjustments : [];
+    return {
+      ...state,
+      balance: {
+        ...state.balance,
+        adjustments: [adj, ...prev]
+      }
+    };
+  }
+
+  function deleteBalanceAdjustment(state, id) {
+    const prev = Array.isArray(state.balance.adjustments) ? state.balance.adjustments : [];
+    return {
+      ...state,
+      balance: {
+        ...state.balance,
+        adjustments: prev.filter((adj) => adj.id !== id)
+      }
     };
   }
 
@@ -1627,6 +1778,7 @@
     createEmptyState,
     createSampleState,
     normalizeState,
+    getAllCategories,
     getCategory,
     getSubcategoriesForCategory,
     getAllTags,
@@ -1634,6 +1786,8 @@
     getTagInfo,
     isValidCategorySubcategory,
     isValidTag,
+    addCustomCategory,
+    deleteCustomCategory,
     addCustomSubcategory,
     deleteCustomSubcategory,
     addCustomTag,
@@ -1648,6 +1802,8 @@
     updateExpense,
     deleteExpense,
     repeatExpense,
+    addBalanceAdjustment,
+    deleteBalanceAdjustment,
     setBaseBalance,
     addIncome,
     deleteIncome,

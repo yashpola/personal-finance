@@ -53,6 +53,9 @@
           <button type="button" id="open-income-dialog" class="btn btn-primary btn-sm">
             + Add Income
           </button>
+          <button type="button" id="open-correction-btn" class="btn btn-secondary btn-sm">
+            Balance Correction
+          </button>
           <button type="button" id="open-balance-dialog" class="btn btn-secondary btn-sm">
             Edit Starting Balance
           </button>
@@ -146,6 +149,17 @@
               <form id="expense-form" class="stack-form">
                 <input type="hidden" id="expense-edit-id" value="">
 
+                <div class="segmented-control" role="radiogroup" aria-label="Entry mode">
+                  <label class="segment-option">
+                    <input type="radio" name="entryMode" value="expense" checked>
+                    <span>Expense</span>
+                  </label>
+                  <label class="segment-option">
+                    <input type="radio" name="entryMode" value="correction">
+                    <span>Balance Correction</span>
+                  </label>
+                </div>
+
                 <div class="form-row-2">
                   <div class="field">
                     <label for="expense-amount">Amount</label>
@@ -165,50 +179,92 @@
                   </div>
                 </div>
 
-                <div class="form-row-2">
+                <div id="correction-fields-wrap" class="stack-form hidden">
                   <div class="field">
-                    <label for="expense-category">Category</label>
-                    <select id="expense-category" name="category" required></select>
+                    <span class="field-label">Offset Direction <span class="optional">(bypasses category)</span></span>
+                    <div class="segmented-control" role="radiogroup" aria-label="Correction direction">
+                      <label class="segment-option">
+                        <input type="radio" name="correctionDirection" value="down" checked>
+                        <span>− Offset Down</span>
+                      </label>
+                      <label class="segment-option">
+                        <input type="radio" name="correctionDirection" value="up">
+                        <span>+ Offset Up</span>
+                      </label>
+                    </div>
                   </div>
+                </div>
+
+                <div id="expense-fields-wrap" class="stack-form">
+                  <div class="form-row-2">
+                    <div class="field">
+                      <div class="field-label-row">
+                        <label for="expense-category">Category</label>
+                        <button type="button" id="toggle-add-category" class="btn-link">+ New</button>
+                      </div>
+                      <select id="expense-category" name="category" required></select>
+                    </div>
+                    <div class="field">
+                      <div class="field-label-row">
+                        <label for="expense-subcategory">Subcategory</label>
+                        <button type="button" id="toggle-add-subcategory" class="btn-link">+ New</button>
+                      </div>
+                      <select id="expense-subcategory" name="subcategory" required></select>
+                    </div>
+                  </div>
+
+                  <div id="inline-category-box" class="inline-add-box inline-add-stack hidden">
+                    <input
+                      id="new-category-input"
+                      type="text"
+                      maxlength="40"
+                      placeholder="New category name (e.g. Health)"
+                      aria-label="New category name"
+                    >
+                    <input
+                      id="new-category-sub-input"
+                      type="text"
+                      maxlength="40"
+                      placeholder="First subcategory (opt., default General)"
+                      aria-label="First subcategory name"
+                    >
+                    <div class="item-actions">
+                      <button type="button" id="save-new-category" class="btn btn-primary btn-xs">Add</button>
+                      <button type="button" id="cancel-new-category" class="btn btn-ghost btn-xs">Cancel</button>
+                    </div>
+                  </div>
+
+                  <div id="inline-subcategory-box" class="inline-add-box hidden">
+                    <input
+                      id="new-subcategory-input"
+                      type="text"
+                      maxlength="40"
+                      placeholder="New subcategory name"
+                      aria-label="New subcategory name"
+                    >
+                    <button type="button" id="save-new-subcategory" class="btn btn-primary btn-xs">Add</button>
+                    <button type="button" id="cancel-new-subcategory" class="btn btn-ghost btn-xs">Cancel</button>
+                  </div>
+
                   <div class="field">
                     <div class="field-label-row">
-                      <label for="expense-subcategory">Subcategory</label>
-                      <button type="button" id="toggle-add-subcategory" class="btn-link">+ New</button>
+                      <span class="field-label">Tag</span>
+                      <button type="button" id="toggle-add-tag" class="btn-link">+ New Tag</button>
                     </div>
-                    <select id="expense-subcategory" name="subcategory" required></select>
+                    <div id="expense-tag-group" class="tag-pills-control" role="radiogroup" aria-label="Expense tag"></div>
                   </div>
-                </div>
 
-                <div id="inline-subcategory-box" class="inline-add-box hidden">
-                  <input
-                    id="new-subcategory-input"
-                    type="text"
-                    maxlength="40"
-                    placeholder="New subcategory name"
-                    aria-label="New subcategory name"
-                  >
-                  <button type="button" id="save-new-subcategory" class="btn btn-primary btn-xs">Add</button>
-                  <button type="button" id="cancel-new-subcategory" class="btn btn-ghost btn-xs">Cancel</button>
-                </div>
-
-                <div class="field">
-                  <div class="field-label-row">
-                    <span class="field-label">Tag</span>
-                    <button type="button" id="toggle-add-tag" class="btn-link">+ New Tag</button>
+                  <div id="inline-tag-box" class="inline-add-box hidden">
+                    <input
+                      id="new-tag-input"
+                      type="text"
+                      maxlength="32"
+                      placeholder="New tag name (e.g. Work, Travel)"
+                      aria-label="New tag name"
+                    >
+                    <button type="button" id="save-new-tag" class="btn btn-primary btn-xs">Add</button>
+                    <button type="button" id="cancel-new-tag" class="btn btn-ghost btn-xs">Cancel</button>
                   </div>
-                  <div id="expense-tag-group" class="tag-pills-control" role="radiogroup" aria-label="Expense tag"></div>
-                </div>
-
-                <div id="inline-tag-box" class="inline-add-box hidden">
-                  <input
-                    id="new-tag-input"
-                    type="text"
-                    maxlength="32"
-                    placeholder="New tag name (e.g. Work, Travel)"
-                    aria-label="New tag name"
-                  >
-                  <button type="button" id="save-new-tag" class="btn btn-primary btn-xs">Add</button>
-                  <button type="button" id="cancel-new-tag" class="btn btn-ghost btn-xs">Cancel</button>
                 </div>
 
                 <div class="field">
@@ -664,6 +720,11 @@
       </div>
 
       <div class="income-history-wrap">
+        <h3 class="section-mini-title">Balance Corrections</h3>
+        <div id="adjustment-list" class="item-list compact-list"></div>
+      </div>
+
+      <div class="income-history-wrap">
         <h3 class="section-mini-title">Investment Cash Transfers</h3>
         <div id="transfer-list" class="item-list compact-list"></div>
       </div>
@@ -703,14 +764,35 @@
     </div>
   </dialog>
 
-  <!-- MANAGE CUSTOM SUBCATEGORIES & TAGS DIALOG -->
+  <!-- MANAGE CUSTOM CATEGORIES, SUBCATEGORIES & TAGS DIALOG -->
   <dialog id="taxonomy-dialog" class="modal-dialog" aria-labelledby="taxonomy-dialog-title">
     <div class="dialog-header">
-      <h2 id="taxonomy-dialog-title" class="card-title">Subcategories &amp; Tags</h2>
+      <h2 id="taxonomy-dialog-title" class="card-title">Categories, Subcategories &amp; Tags</h2>
       <button type="button" class="btn btn-ghost btn-xs" data-close-dialog="taxonomy-dialog" aria-label="Close dialog">✕</button>
     </div>
 
     <div class="dialog-body stack-form">
+      <form id="dialog-category-form" class="stack-form">
+        <h3 class="section-mini-title">Add Category</h3>
+        <div class="form-row-2">
+          <div class="field">
+            <label for="dialog-cat-label">Category Name</label>
+            <input id="dialog-cat-label" type="text" maxlength="40" placeholder="e.g. Health" required>
+          </div>
+          <div class="field">
+            <label for="dialog-cat-sub-label">First Subcategory <span class="optional">(opt.)</span></label>
+            <div class="input-with-btn">
+              <input id="dialog-cat-sub-label" type="text" maxlength="40" placeholder="General">
+              <button type="submit" class="btn btn-primary btn-sm">Add</button>
+            </div>
+          </div>
+        </div>
+      </form>
+
+      <div id="custom-categories-list" class="chip-manage-list"></div>
+
+      <hr class="divider">
+
       <form id="dialog-subcategory-form" class="stack-form">
         <h3 class="section-mini-title">Add Subcategory</h3>
         <div class="form-row-2">

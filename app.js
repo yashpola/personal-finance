@@ -106,6 +106,92 @@
     persistAndRender();
   }
 
+  function syncCategoryOptions(selectedCat) {
+    const allCats = Store.getAllCategories(state);
+
+    const catSelect = $('expense-category');
+    const prevExp = selectedCat || catSelect.value;
+    catSelect.textContent = '';
+    for (const cat of allCats) {
+      const opt = el('option', '', cat.label);
+      opt.value = cat.id;
+      catSelect.appendChild(opt);
+    }
+    if (prevExp && allCats.some((c) => c.id === prevExp)) {
+      catSelect.value = prevExp;
+    }
+
+    const filterCat = $('filter-category');
+    const prevFilter = ui.categoryFilter || 'all';
+    filterCat.textContent = '';
+    const allOpt = el('option', '', 'All Categories');
+    allOpt.value = 'all';
+    filterCat.appendChild(allOpt);
+    for (const cat of allCats) {
+      const fOpt = el('option', '', cat.label);
+      fOpt.value = cat.id;
+      filterCat.appendChild(fOpt);
+    }
+    if (prevFilter !== 'all' && allCats.some((c) => c.id === prevFilter)) {
+      filterCat.value = prevFilter;
+    } else {
+      ui.categoryFilter = 'all';
+      filterCat.value = 'all';
+    }
+
+    const analysisSubCat = $('analysis-sub-category-filter');
+    const prevAnalysis = ui.analysisSubCategoryFilter || 'all';
+    analysisSubCat.textContent = '';
+    const aAllOpt = el('option', '', 'All Categories');
+    aAllOpt.value = 'all';
+    analysisSubCat.appendChild(aAllOpt);
+    for (const cat of allCats) {
+      const aOpt = el('option', '', cat.label);
+      aOpt.value = cat.id;
+      analysisSubCat.appendChild(aOpt);
+    }
+    if (prevAnalysis !== 'all' && allCats.some((c) => c.id === prevAnalysis)) {
+      analysisSubCat.value = prevAnalysis;
+    } else {
+      ui.analysisSubCategoryFilter = 'all';
+      analysisSubCat.value = 'all';
+    }
+
+    const dialogCat = $('dialog-sub-category');
+    const prevDialog = dialogCat.value;
+    dialogCat.textContent = '';
+    for (const cat of allCats) {
+      const dOpt = el('option', '', cat.label);
+      dOpt.value = cat.id;
+      dialogCat.appendChild(dOpt);
+    }
+    if (prevDialog && allCats.some((c) => c.id === prevDialog)) {
+      dialogCat.value = prevDialog;
+    }
+  }
+
+  function setEntryMode(mode) {
+    const isCorrection = mode === 'correction';
+    const radio = document.querySelector(`input[name="entryMode"][value="${isCorrection ? 'correction' : 'expense'}"]`);
+    if (radio) radio.checked = true;
+
+    $('expense-fields-wrap').classList.toggle('hidden', isCorrection);
+    $('correction-fields-wrap').classList.toggle('hidden', !isCorrection);
+    $('expense-category').disabled = isCorrection;
+    $('expense-subcategory').disabled = isCorrection;
+
+    if (isCorrection) {
+      if (ui.editingExpenseId) cancelEditExpense();
+      $('expense-form-title').textContent = 'Balance Correction';
+      $('expense-submit-btn').textContent = 'Apply Correction';
+      $('expense-note').placeholder = 'e.g. Bank reconciliation, cash offset';
+    } else if (!ui.editingExpenseId) {
+      $('expense-form-title').textContent = 'Log Expense';
+      $('expense-submit-btn').textContent = 'Add Expense';
+      $('expense-note').placeholder = 'e.g. Lunch, monthly subscription, groceries';
+    }
+  }
+
   /* Currency & Category Select Initialization */
   function initStaticControls() {
     const currencySelect = $('currency-select');
@@ -117,32 +203,10 @@
     }
     currencySelect.value = state.settings.currency || 'SGD';
 
-    const catSelect = $('expense-category');
-    const filterCat = $('filter-category');
-    const analysisSubCat = $('analysis-sub-category-filter');
-    const dialogCat = $('dialog-sub-category');
-    catSelect.textContent = '';
-    dialogCat.textContent = '';
-    for (const cat of Store.EXPENSE_CATEGORIES) {
-      const opt = el('option', '', cat.label);
-      opt.value = cat.id;
-      catSelect.appendChild(opt);
-
-      const fOpt = el('option', '', cat.label);
-      fOpt.value = cat.id;
-      filterCat.appendChild(fOpt);
-
-      const aOpt = el('option', '', cat.label);
-      aOpt.value = cat.id;
-      analysisSubCat.appendChild(aOpt);
-
-      const dOpt = el('option', '', cat.label);
-      dOpt.value = cat.id;
-      dialogCat.appendChild(dOpt);
-    }
-
+    syncCategoryOptions();
     syncSubcategoryOptions();
     renderExpenseTagOptions('personal');
+    setEntryMode('expense');
     $('expense-date').value = Store.todayISO();
     $('income-date').value = Store.todayISO();
     $('snapshot-date').value = Store.todayISO();
@@ -234,7 +298,13 @@
       : tx < 0
         ? ` − Invested ${formatMoney(Math.abs(tx))}`
         : '';
-    const baseStr = `Starting ${formatMoney(summary.baseBalance)} + Income ${formatMoney(summary.totalIncome)} − Expenses ${formatMoney(summary.totalExpenses)}${txPart}`;
+    const adj = summary.totalBalanceAdjustments || 0;
+    const adjPart = adj > 0
+      ? ` + Adj ${formatMoney(adj)}`
+      : adj < 0
+        ? ` − Adj ${formatMoney(Math.abs(adj))}`
+        : '';
+    const baseStr = `Starting ${formatMoney(summary.baseBalance)} + Income ${formatMoney(summary.totalIncome)} − Expenses ${formatMoney(summary.totalExpenses)}${txPart}${adjPart}`;
     $('hero-formula').textContent = deduct
       ? `${baseStr} − Investments ${formatMoney(summary.totalInvestments)}`
       : baseStr;
@@ -266,12 +336,27 @@
     }).sort((a, b) => String(b.date).localeCompare(String(a.date)));
   }
 
+  function getFilteredAdjustments() {
+    if (ui.tagFilter !== 'all' || ui.categoryFilter !== 'all') return [];
+    const search = ui.searchFilter.trim().toLowerCase();
+    return (state.balance.adjustments || []).filter((adj) => {
+      if (ui.monthFilter !== 'all' && !String(adj.date).startsWith(ui.monthFilter)) return false;
+      if (search) {
+        const hay = `${adj.note} correction adjustment offset`.toLowerCase();
+        if (!hay.includes(search)) return false;
+      }
+      return true;
+    });
+  }
+
   function syncMonthFilterOptions() {
     const select = $('filter-month');
     const prev = ui.monthFilter;
-    const months = Array.from(
-      new Set(state.expenses.map((e) => String(e.date || '').slice(0, 7)).filter(Boolean))
-    ).sort().reverse();
+    const allDates = [
+      ...state.expenses.map((e) => String(e.date || '').slice(0, 7)),
+      ...(state.balance.adjustments || []).map((a) => String(a.date || '').slice(0, 7))
+    ].filter(Boolean);
+    const months = Array.from(new Set(allDates)).sort().reverse();
 
     select.textContent = '';
     const allOpt = el('option', '', 'All Months');
@@ -340,7 +425,7 @@
     const container = $('category-breakdown');
     container.textContent = '';
 
-    for (const cat of Store.EXPENSE_CATEGORIES) {
+    for (const cat of Store.getAllCategories(state)) {
       const data = summary.byCategory[cat.id];
       const pct = total > 0 ? Math.round((data.total / total) * 100) : 0;
 
@@ -434,7 +519,7 @@
     strip.classList.remove('hidden');
     strip.appendChild(el('span', 'quick-repeat-label', 'Quick repeat:'));
     for (const exp of presets) {
-      const cat = Store.getCategory(exp.category);
+      const cat = Store.getCategory(exp.category, state);
       const subLabel = Store.getSubcategoryLabel(state, exp.category, exp.subcategory);
       const btn = el('button', 'quick-repeat-chip tabular-nums');
       btn.type = 'button';
@@ -467,18 +552,60 @@
     renderRepeatBanner();
     const list = $('expense-list');
     list.textContent = '';
-    const filtered = getFilteredExpenses();
-    const filteredTotal = filtered.reduce((sum, e) => sum + e.amount, 0);
+    const filteredExpenses = getFilteredExpenses();
+    const filteredAdjustments = getFilteredAdjustments();
+    const filteredTotal = filteredExpenses.reduce((sum, e) => sum + e.amount, 0);
 
-    $('expense-filter-summary').textContent = `${filtered.length} ${filtered.length === 1 ? 'expense' : 'expenses'} • ${formatMoney(filteredTotal)}`;
+    const adjSuffix = filteredAdjustments.length > 0
+      ? ` • ${filteredAdjustments.length} ${filteredAdjustments.length === 1 ? 'correction' : 'corrections'}`
+      : '';
+    $('expense-filter-summary').textContent = `${filteredExpenses.length} ${filteredExpenses.length === 1 ? 'expense' : 'expenses'} • ${formatMoney(filteredTotal)}${adjSuffix}`;
 
-    if (filtered.length === 0) {
+    const combined = [
+      ...filteredExpenses.map((exp) => ({ kind: 'expense', date: exp.date, item: exp })),
+      ...filteredAdjustments.map((adj) => ({ kind: 'adjustment', date: adj.date, item: adj }))
+    ].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+
+    if (combined.length === 0) {
       list.appendChild(el('div', 'empty-state', 'No expenses match your filters yet.'));
       return;
     }
 
-    for (const exp of filtered) {
-      const cat = Store.getCategory(exp.category);
+    for (const entry of combined) {
+      if (entry.kind === 'adjustment') {
+        const adj = entry.item;
+        const row = el('div', 'item-row');
+        const main = el('div', 'item-main');
+        const titleLine = el('div', 'item-title-line');
+        titleLine.appendChild(document.createTextNode('Balance Correction'));
+        titleLine.appendChild(el('span', 'correction-badge', adj.amount >= 0 ? 'Offset Up' : 'Offset Down'));
+
+        const metaText = adj.note ? `${adj.date} • ${adj.note}` : adj.date;
+        main.appendChild(titleLine);
+        main.appendChild(el('div', 'item-meta', metaText));
+
+        const right = el('div', 'item-right');
+        const amtClass = `item-amount tabular-nums ${adj.amount >= 0 ? 'metric-accent' : 'metric-danger'}`;
+        right.appendChild(el('span', amtClass, formatSignedMoney(adj.amount)));
+
+        const actions = el('div', 'item-actions');
+        const delBtn = el('button', 'btn btn-ghost btn-xs', 'Delete');
+        delBtn.type = 'button';
+        delBtn.addEventListener('click', () => {
+          state = Store.deleteBalanceAdjustment(state, adj.id);
+          persistAndRender();
+        });
+        actions.appendChild(delBtn);
+        right.appendChild(actions);
+
+        row.appendChild(main);
+        row.appendChild(right);
+        list.appendChild(row);
+        continue;
+      }
+
+      const exp = entry.item;
+      const cat = Store.getCategory(exp.category, state);
       const subLabel = Store.getSubcategoryLabel(state, exp.category, exp.subcategory);
       const tagInfo = Store.getTagInfo(state, exp.tag);
 
@@ -536,6 +663,7 @@
 
   function startEditExpense(exp) {
     ui.editingExpenseId = exp.id;
+    setEntryMode('expense');
     $('expense-edit-id').value = exp.id;
     $('expense-amount').value = displayAmount(exp.amount);
     $('expense-date').value = exp.date;
@@ -559,6 +687,7 @@
     $('expense-form-title').textContent = 'Log Expense';
     $('expense-submit-btn').textContent = 'Add Expense';
     $('cancel-edit-expense').classList.add('hidden');
+    setEntryMode('expense');
   }
 
   /* Investments Rendering */
@@ -1439,6 +1568,35 @@
       }
     }
 
+    const adjList = $('adjustment-list');
+    adjList.textContent = '';
+    const adjustments = state.balance.adjustments || [];
+    if (adjustments.length === 0) {
+      adjList.appendChild(el('div', 'empty-state', 'No balance corrections logged yet.'));
+    } else {
+      for (const adj of adjustments) {
+        const row = el('div', 'item-row');
+        const main = el('div', 'item-main');
+        main.appendChild(el('div', 'item-title-line', adj.note || 'Balance Correction'));
+        main.appendChild(el('div', 'item-meta', adj.date));
+
+        const right = el('div', 'item-right');
+        const amtClass = `item-amount tabular-nums ${adj.amount >= 0 ? 'metric-accent' : 'metric-danger'}`;
+        right.appendChild(el('span', amtClass, formatSignedMoney(adj.amount)));
+        const delBtn = el('button', 'btn btn-ghost btn-xs', 'Delete');
+        delBtn.type = 'button';
+        delBtn.addEventListener('click', () => {
+          state = Store.deleteBalanceAdjustment(state, adj.id);
+          persistAndRender();
+        });
+        right.appendChild(delBtn);
+
+        row.appendChild(main);
+        row.appendChild(right);
+        adjList.appendChild(row);
+      }
+    }
+
     const txList = $('transfer-list');
     txList.textContent = '';
     const transfers = state.balance.investmentTransfers || [];
@@ -1489,10 +1647,34 @@
   }
 
   function renderTaxonomyDialog() {
+    const catWrap = $('custom-categories-list');
+    catWrap.textContent = '';
+    const customCats = state.customCategories || [];
+    if (customCats.length === 0) {
+      catWrap.appendChild(el('span', 'muted', 'No custom categories added yet.'));
+    } else {
+      for (const cat of customCats) {
+        const chip = el('span', 'manage-chip');
+        const dot = el('i', 'dot');
+        dot.style.backgroundColor = cat.color;
+        chip.appendChild(dot);
+        chip.appendChild(document.createTextNode(cat.label));
+        const delBtn = el('button', '', '✕');
+        delBtn.type = 'button';
+        delBtn.setAttribute('aria-label', `Remove category ${cat.label}`);
+        delBtn.addEventListener('click', () => {
+          state = Store.deleteCustomCategory(state, cat.id);
+          persistAndRender();
+        });
+        chip.appendChild(delBtn);
+        catWrap.appendChild(chip);
+      }
+    }
+
     const subWrap = $('custom-subcategories-list');
     subWrap.textContent = '';
     let hasCustomSubs = false;
-    for (const cat of Store.EXPENSE_CATEGORIES) {
+    for (const cat of Store.getAllCategories(state)) {
       const customSubs = (state.customSubcategories && state.customSubcategories[cat.id]) || [];
       for (const sub of customSubs) {
         hasCustomSubs = true;
@@ -1612,6 +1794,7 @@
     applyTheme();
     $('currency-select').value = state.settings.currency || 'SGD';
     renderFxBadge();
+    syncCategoryOptions();
     syncSubcategoryOptions();
     renderExpenseTagOptions();
     const summary = Store.computeSummary(state);
@@ -1664,9 +1847,57 @@
       });
     });
 
-    // Expense Form & Custom Subcategories/Tags
+    // Expense Form & Custom Categories/Subcategories/Tags & Balance Corrections
+    $('open-correction-btn').addEventListener('click', () => {
+      setActiveTab('expenses');
+      setEntryMode('correction');
+      $('expense-amount').focus();
+    });
+    document.querySelectorAll('input[name="entryMode"]').forEach((radio) => {
+      radio.addEventListener('change', (e) => setEntryMode(e.target.value));
+    });
+
     $('expense-category').addEventListener('change', () => syncSubcategoryOptions());
     $('cancel-edit-expense').addEventListener('click', cancelEditExpense);
+
+    function commitInlineCategory() {
+      const label = $('new-category-input').value.trim();
+      if (!label) return;
+      const subLabel = $('new-category-sub-input').value.trim();
+      const res = Store.addCustomCategory(state, label, subLabel);
+      state = res.state;
+      $('new-category-input').value = '';
+      $('new-category-sub-input').value = '';
+      $('inline-category-box').classList.add('hidden');
+      Store.saveToStorage(state);
+      render();
+      syncCategoryOptions(res.category.id);
+      syncSubcategoryOptions(res.category.subcategories[0] && res.category.subcategories[0].id);
+    }
+
+    $('toggle-add-category').addEventListener('click', () => {
+      const box = $('inline-category-box');
+      box.classList.toggle('hidden');
+      if (!box.classList.contains('hidden')) $('new-category-input').focus();
+    });
+    $('cancel-new-category').addEventListener('click', () => {
+      $('new-category-input').value = '';
+      $('new-category-sub-input').value = '';
+      $('inline-category-box').classList.add('hidden');
+    });
+    $('save-new-category').addEventListener('click', commitInlineCategory);
+    $('new-category-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commitInlineCategory();
+      }
+    });
+    $('new-category-sub-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commitInlineCategory();
+      }
+    });
 
     function commitInlineSubcategory() {
       const catId = $('expense-category').value;
@@ -1731,6 +1962,18 @@
       renderTaxonomyDialog();
       $('taxonomy-dialog').showModal();
     });
+    $('dialog-category-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const res = Store.addCustomCategory(
+        state,
+        $('dialog-cat-label').value,
+        $('dialog-cat-sub-label').value
+      );
+      state = res.state;
+      $('dialog-cat-label').value = '';
+      $('dialog-cat-sub-label').value = '';
+      persistAndRender();
+    });
     $('dialog-subcategory-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const catId = $('dialog-sub-category').value;
@@ -1749,6 +1992,23 @@
 
     $('expense-form').addEventListener('submit', (e) => {
       e.preventDefault();
+      const modeChecked = document.querySelector('input[name="entryMode"]:checked');
+      const mode = modeChecked ? modeChecked.value : 'expense';
+
+      if (mode === 'correction') {
+        const dirChecked = document.querySelector('input[name="correctionDirection"]:checked');
+        state = Store.addBalanceAdjustment(state, {
+          amount: toBaseAmount($('expense-amount').value),
+          direction: dirChecked ? dirChecked.value : 'down',
+          date: $('expense-date').value,
+          note: $('expense-note').value
+        });
+        $('expense-amount').value = '';
+        $('expense-note').value = '';
+        persistAndRender();
+        return;
+      }
+
       const tagChecked = document.querySelector('input[name="tag"]:checked');
       const payload = {
         amount: toBaseAmount($('expense-amount').value),

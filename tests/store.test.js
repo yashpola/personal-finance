@@ -440,6 +440,78 @@ test('converts currencies accurately and loads valid static rates.json fallback'
   assert.equal(restored.settings.fxRates.USD, 0.75);
 });
 
+test('supports adding, deleting, and summarizing custom categories and subcategories', () => {
+  let state = Store.createEmptyState();
+  const catRes = Store.addCustomCategory(state, 'Health', 'Dental');
+  state = catRes.state;
+  assert.equal(catRes.category.id, 'health');
+  assert.equal(catRes.category.subcategories[0].id, 'dental');
+
+  const subRes = Store.addCustomSubcategory(state, 'health', 'Pharmacy');
+  state = subRes.state;
+
+  state = Store.addExpense(state, {
+    amount: 85,
+    category: 'health',
+    subcategory: 'pharmacy',
+    tag: 'personal',
+    date: '2026-12-01',
+    note: 'Vitamins'
+  });
+
+  const restored = Store.normalizeState(JSON.parse(JSON.stringify(state)));
+  assert.equal(restored.customCategories.length, 1);
+  assert.equal(restored.expenses.length, 1);
+  assert.equal(restored.expenses[0].category, 'health');
+  assert.equal(restored.expenses[0].subcategory, 'pharmacy');
+
+  const summary = Store.computeSummary(restored);
+  assert.equal(summary.byCategory.health.total, 85);
+  assert.equal(summary.byCategory.health.subcategories.pharmacy, 85);
+
+  const analysis = Store.computeAnalysis(restored);
+  assert.equal(analysis.topCategory.id, 'health');
+  assert.equal(analysis.topSubcategory.label, 'Pharmacy');
+
+  state = Store.deleteCustomCategory(restored, 'health');
+  assert.equal(state.customCategories.length, 0);
+});
+
+test('supports balance corrections up and down without requiring category or affecting expense totals', () => {
+  let state = Store.createEmptyState();
+  state = Store.setBaseBalance(state, 1000);
+  state = Store.addExpense(state, {
+    amount: 50,
+    category: 'food',
+    subcategory: 'meals',
+    tag: 'personal',
+    date: '2026-12-01'
+  });
+
+  state = Store.addBalanceAdjustment(state, {
+    amount: 120,
+    direction: 'up',
+    date: '2026-12-01',
+    note: 'Reconciliation +'
+  });
+  state = Store.addBalanceAdjustment(state, {
+    amount: 35.5,
+    direction: 'down',
+    date: '2026-12-01',
+    note: 'Cash offset -'
+  });
+
+  const restored = Store.normalizeState(JSON.parse(JSON.stringify(state)));
+  const summary = Store.computeSummary(restored);
+  assert.equal(summary.totalExpenses, 50);
+  assert.equal(summary.totalBalanceAdjustments, 84.5);
+  assert.equal(summary.cashBalance, 1034.5);
+
+  const adjId = restored.balance.adjustments[0].id;
+  state = Store.deleteBalanceAdjustment(restored, adjId);
+  assert.equal(Store.computeSummary(state).cashBalance, 1070);
+});
+
 let passed = 0;
 for (const t of tests) {
   try {
