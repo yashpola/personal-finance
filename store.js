@@ -340,7 +340,7 @@
           const color = typeof c.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(c.color)
             ? c.color
             : CUSTOM_CATEGORY_COLORS[idx % CUSTOM_CATEGORY_COLORS.length];
-          const subs = Array.isArray(c.subcategories) && c.subcategories.length > 0
+          const legacySubs = Array.isArray(c.subcategories)
             ? c.subcategories
                 .filter((s) => s && typeof s === 'object' && String(s.label || '').trim())
                 .map((s) => {
@@ -348,12 +348,15 @@
                   const sId = typeof s.id === 'string' && s.id.trim() ? s.id.trim() : slugifyLabel(sLabel);
                   return { id: sId, label: sLabel };
                 })
-            : [{ id: 'general', label: 'General' }];
+            : [];
+          if (!seenCatIds.has(id)) {
+            base.customSubcategories[id] = legacySubs;
+          }
           return {
             id,
             label,
             color,
-            subcategories: subs.length > 0 ? subs : [{ id: 'general', label: 'General' }]
+            subcategories: []
           };
         })
         .filter((c) => {
@@ -367,20 +370,29 @@
       const allCats = [...EXPENSE_CATEGORIES, ...base.customCategories];
       for (const cat of allCats) {
         const list = raw.customSubcategories[cat.id];
-        if (!Array.isArray(list)) continue;
-        const seenIds = new Set((cat.subcategories || []).map((s) => s.id));
-        base.customSubcategories[cat.id] = list
-          .filter((s) => s && typeof s === 'object' && String(s.label || '').trim())
-          .map((s) => {
-            const label = String(s.label).trim().slice(0, 40);
-            const id = typeof s.id === 'string' && s.id.trim() ? s.id.trim() : slugifyLabel(label);
-            return { id, label };
-          })
-          .filter((s) => {
-            if (seenIds.has(s.id)) return false;
-            seenIds.add(s.id);
-            return true;
-          });
+        const existingCustom = Array.isArray(base.customSubcategories[cat.id]) ? base.customSubcategories[cat.id] : [];
+        const seenIds = new Set([
+          ...(cat.subcategories || []).map((s) => s.id),
+          ...existingCustom.map((s) => s.id)
+        ]);
+        const normalizedList = Array.isArray(list)
+          ? list
+              .filter((s) => s && typeof s === 'object' && String(s.label || '').trim())
+              .map((s) => {
+                const label = String(s.label).trim().slice(0, 40);
+                const id = typeof s.id === 'string' && s.id.trim() ? s.id.trim() : slugifyLabel(label);
+                return { id, label };
+              })
+              .filter((s) => {
+                if (seenIds.has(s.id)) return false;
+                seenIds.add(s.id);
+                return true;
+              })
+          : [];
+        base.customSubcategories[cat.id] = [...existingCustom, ...normalizedList];
+        if (cat.subcategories.length === 0 && base.customSubcategories[cat.id].length === 0) {
+          base.customSubcategories[cat.id] = [{ id: 'general', label: 'General' }];
+        }
       }
     }
 
@@ -915,17 +927,18 @@
 
     const subLabel = String(initialSubcategoryLabel || '').trim().slice(0, 40) || 'General';
     const subObj = { id: slugifyLabel(subLabel), label: subLabel };
-    const nextCat = { id, label: cleanLabel, color, subcategories: [subObj] };
+    const nextCat = { id, label: cleanLabel, color, subcategories: [] };
+    const prevSubs = (state.customSubcategories && state.customSubcategories[id]) || [];
 
     const nextState = {
       ...state,
       customCategories: [...prevCustom, nextCat],
       customSubcategories: {
         ...(state.customSubcategories || createEmptyCustomSubcategories()),
-        [id]: (state.customSubcategories && state.customSubcategories[id]) || []
+        [id]: prevSubs.length > 0 ? prevSubs : [subObj]
       }
     };
-    return { state: nextState, category: nextCat };
+    return { state: nextState, category: { ...nextCat, subcategories: [subObj] } };
   }
 
   function deleteCustomCategory(state, categoryId) {
@@ -935,7 +948,8 @@
     return {
       ...state,
       customCategories: prevCustom.filter((c) => c.id !== categoryId),
-      customSubcategories: nextSubs
+      customSubcategories: nextSubs,
+      expenses: (state.expenses || []).filter((e) => e.category !== categoryId)
     };
   }
 
@@ -965,13 +979,23 @@
   }
 
   function deleteCustomSubcategory(state, categoryId, subcategoryId) {
+    const remaining = getSubcategoriesForCategory(state, categoryId).filter((s) => s.id !== subcategoryId);
+    if (remaining.length === 0) {
+      throw new Error('A category must keep at least one subcategory.');
+    }
+    const fallbackSubId = remaining[0].id;
     const prevCustom = (state.customSubcategories && state.customSubcategories[categoryId]) || [];
     return {
       ...state,
       customSubcategories: {
         ...(state.customSubcategories || createEmptyCustomSubcategories()),
         [categoryId]: prevCustom.filter((s) => s.id !== subcategoryId)
-      }
+      },
+      expenses: (state.expenses || []).map((e) => (
+        e.category === categoryId && e.subcategory === subcategoryId
+          ? { ...e, subcategory: fallbackSubId }
+          : e
+      ))
     };
   }
 
@@ -1002,7 +1026,10 @@
     const prevCustom = Array.isArray(state.customTags) ? state.customTags : [];
     return {
       ...state,
-      customTags: prevCustom.filter((t) => t.id !== tagId)
+      customTags: prevCustom.filter((t) => t.id !== tagId),
+      expenses: (state.expenses || []).map((e) => (
+        e.tag === tagId ? { ...e, tag: 'personal' } : e
+      ))
     };
   }
 

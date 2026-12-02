@@ -200,14 +200,20 @@
                     <div class="field">
                       <div class="field-label-row">
                         <label for="expense-category">Category</label>
-                        <button type="button" id="toggle-add-category" class="btn-link">+ New</button>
+                        <div class="field-label-actions">
+                          <button type="button" id="delete-selected-category" class="btn-link btn-link-danger hidden">Delete</button>
+                          <button type="button" id="toggle-add-category" class="btn-link">+ New</button>
+                        </div>
                       </div>
                       <select id="expense-category" name="category" required></select>
                     </div>
                     <div class="field">
                       <div class="field-label-row">
                         <label for="expense-subcategory">Subcategory</label>
-                        <button type="button" id="toggle-add-subcategory" class="btn-link">+ New</button>
+                        <div class="field-label-actions">
+                          <button type="button" id="delete-selected-subcategory" class="btn-link btn-link-danger hidden">Delete</button>
+                          <button type="button" id="toggle-add-subcategory" class="btn-link">+ New</button>
+                        </div>
                       </div>
                       <select id="expense-subcategory" name="subcategory" required></select>
                     </div>

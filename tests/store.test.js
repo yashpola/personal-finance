@@ -473,8 +473,30 @@ test('supports adding, deleting, and summarizing custom categories and subcatego
   assert.equal(analysis.topCategory.id, 'health');
   assert.equal(analysis.topSubcategory.label, 'Pharmacy');
 
-  state = Store.deleteCustomCategory(restored, 'health');
+  // Deleting a custom subcategory reassigns expenses using it to the remaining subcategory
+  state = Store.deleteCustomSubcategory(restored, 'health', 'pharmacy');
+  assert.equal(state.expenses[0].subcategory, 'dental');
+  assert.throws(() => {
+    Store.deleteCustomSubcategory(state, 'health', 'dental');
+  }, /at least one subcategory/);
+
+  // Deleting a custom tag reassigns expenses using it to 'personal'
+  const tagRes = Store.addCustomTag(state, 'Medical');
+  state = Store.addExpense(tagRes.state, {
+    amount: 40,
+    category: 'health',
+    subcategory: 'dental',
+    tag: 'medical',
+    date: '2026-12-01'
+  });
+  state = Store.deleteCustomTag(state, 'medical');
+  assert.equal(state.customTags.length, 0);
+  assert.equal(state.expenses[0].tag, 'personal');
+
+  // Deleting a custom category cleans up its subcategories and expenses
+  state = Store.deleteCustomCategory(state, 'health');
   assert.equal(state.customCategories.length, 0);
+  assert.equal(state.expenses.length, 0);
 });
 
 test('supports balance corrections up and down without requiring category or affecting expense totals', () => {

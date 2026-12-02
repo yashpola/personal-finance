@@ -212,6 +212,66 @@
     $('snapshot-date').value = Store.todayISO();
   }
 
+  function syncInlineTaxonomyDeleteButtons() {
+    const catId = $('expense-category').value;
+    const cat = Store.getCategory(catId, state);
+    const delCatBtn = $('delete-selected-category');
+    if (delCatBtn) {
+      delCatBtn.classList.toggle('hidden', !(cat && cat.isCustom));
+    }
+
+    const subId = $('expense-subcategory').value;
+    const subs = Store.getSubcategoriesForCategory(state, catId);
+    const sub = subs.find((s) => s.id === subId);
+    const delSubBtn = $('delete-selected-subcategory');
+    if (delSubBtn) {
+      const canDeleteSub = Boolean(sub && sub.isCustom && subs.length > 1);
+      delSubBtn.classList.toggle('hidden', !canDeleteSub);
+    }
+  }
+
+  function handleDeleteCustomCategory(catId, catLabel) {
+    const usedCount = state.expenses.filter((e) => e.category === catId).length;
+    if (usedCount > 0) {
+      const noun = usedCount === 1 ? 'expense' : 'expenses';
+      if (!window.confirm(`Delete category "${catLabel}"? This will also remove ${usedCount} ${noun} logged under it.`)) {
+        return;
+      }
+    }
+    state = Store.deleteCustomCategory(state, catId);
+    persistAndRender();
+  }
+
+  function handleDeleteCustomSubcategory(catId, subId, subLabel) {
+    const subs = Store.getSubcategoriesForCategory(state, catId);
+    const remaining = subs.filter((s) => s.id !== subId);
+    if (remaining.length === 0) {
+      window.alert('A category must keep at least one subcategory.');
+      return;
+    }
+    const usedCount = state.expenses.filter((e) => e.category === catId && e.subcategory === subId).length;
+    if (usedCount > 0) {
+      const noun = usedCount === 1 ? 'expense' : 'expenses';
+      if (!window.confirm(`Delete subcategory "${subLabel}"? ${usedCount} ${noun} will move to "${remaining[0].label}".`)) {
+        return;
+      }
+    }
+    state = Store.deleteCustomSubcategory(state, catId, subId);
+    persistAndRender();
+  }
+
+  function handleDeleteCustomTag(tagId, tagLabel) {
+    const usedCount = state.expenses.filter((e) => e.tag === tagId).length;
+    if (usedCount > 0) {
+      const noun = usedCount === 1 ? 'expense' : 'expenses';
+      if (!window.confirm(`Delete tag "${tagLabel}"? ${usedCount} ${noun} will be re-tagged as "Personal".`)) {
+        return;
+      }
+    }
+    state = Store.deleteCustomTag(state, tagId);
+    persistAndRender();
+  }
+
   function syncSubcategoryOptions(selectedSub) {
     const catId = $('expense-category').value;
     const subs = Store.getSubcategoriesForCategory(state, catId);
@@ -226,6 +286,7 @@
     if (prev && subs.some((s) => s.id === prev)) {
       subSelect.value = prev;
     }
+    syncInlineTaxonomyDeleteButtons();
   }
 
   function renderExpenseTagOptions(selectedTag) {
@@ -237,6 +298,7 @@
 
     group.textContent = '';
     for (const tag of tags) {
+      const wrap = el('div', `tag-pill-wrap${tag.isCustom ? ' has-delete' : ''}`);
       const lbl = el('label', 'segment-option');
       const input = document.createElement('input');
       input.type = 'radio';
@@ -252,7 +314,22 @@
 
       lbl.appendChild(input);
       lbl.appendChild(span);
-      group.appendChild(lbl);
+      wrap.appendChild(lbl);
+
+      if (tag.isCustom) {
+        const delBtn = el('button', 'tag-pill-del', '✕');
+        delBtn.type = 'button';
+        delBtn.title = `Delete tag ${tag.label}`;
+        delBtn.setAttribute('aria-label', `Delete tag ${tag.label}`);
+        delBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          handleDeleteCustomTag(tag.id, tag.label);
+        });
+        wrap.appendChild(delBtn);
+      }
+
+      group.appendChild(wrap);
     }
   }
 
@@ -1663,8 +1740,7 @@
         delBtn.type = 'button';
         delBtn.setAttribute('aria-label', `Remove category ${cat.label}`);
         delBtn.addEventListener('click', () => {
-          state = Store.deleteCustomCategory(state, cat.id);
-          persistAndRender();
+          handleDeleteCustomCategory(cat.id, cat.label);
         });
         chip.appendChild(delBtn);
         catWrap.appendChild(chip);
@@ -1675,19 +1751,21 @@
     subWrap.textContent = '';
     let hasCustomSubs = false;
     for (const cat of Store.getAllCategories(state)) {
+      const allSubs = Store.getSubcategoriesForCategory(state, cat.id);
       const customSubs = (state.customSubcategories && state.customSubcategories[cat.id]) || [];
       for (const sub of customSubs) {
         hasCustomSubs = true;
         const chip = el('span', 'manage-chip');
         chip.appendChild(document.createTextNode(`${cat.label} · ${sub.label}`));
-        const delBtn = el('button', '', '✕');
-        delBtn.type = 'button';
-        delBtn.setAttribute('aria-label', `Remove subcategory ${sub.label}`);
-        delBtn.addEventListener('click', () => {
-          state = Store.deleteCustomSubcategory(state, cat.id, sub.id);
-          persistAndRender();
-        });
-        chip.appendChild(delBtn);
+        if (allSubs.length > 1) {
+          const delBtn = el('button', '', '✕');
+          delBtn.type = 'button';
+          delBtn.setAttribute('aria-label', `Remove subcategory ${sub.label}`);
+          delBtn.addEventListener('click', () => {
+            handleDeleteCustomSubcategory(cat.id, sub.id, sub.label);
+          });
+          chip.appendChild(delBtn);
+        }
         subWrap.appendChild(chip);
       }
     }
@@ -1711,8 +1789,7 @@
         delBtn.type = 'button';
         delBtn.setAttribute('aria-label', `Remove tag ${tag.label}`);
         delBtn.addEventListener('click', () => {
-          state = Store.deleteCustomTag(state, tag.id);
-          persistAndRender();
+          handleDeleteCustomTag(tag.id, tag.label);
         });
         chip.appendChild(delBtn);
         tagWrap.appendChild(chip);
@@ -1858,6 +1935,22 @@
     });
 
     $('expense-category').addEventListener('change', () => syncSubcategoryOptions());
+    $('expense-subcategory').addEventListener('change', () => syncInlineTaxonomyDeleteButtons());
+    $('delete-selected-category').addEventListener('click', () => {
+      const catId = $('expense-category').value;
+      const cat = Store.getCategory(catId, state);
+      if (cat && cat.isCustom) {
+        handleDeleteCustomCategory(cat.id, cat.label);
+      }
+    });
+    $('delete-selected-subcategory').addEventListener('click', () => {
+      const catId = $('expense-category').value;
+      const subId = $('expense-subcategory').value;
+      const sub = Store.getSubcategoriesForCategory(state, catId).find((s) => s.id === subId);
+      if (sub && sub.isCustom) {
+        handleDeleteCustomSubcategory(catId, sub.id, sub.label);
+      }
+    });
     $('cancel-edit-expense').addEventListener('click', cancelEditExpense);
 
     function commitInlineCategory() {
