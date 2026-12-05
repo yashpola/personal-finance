@@ -2,6 +2,7 @@
   'use strict';
 
   const Store = window.FinanceStore;
+  const EXPENSES_PER_PAGE = 10;
   let state = Store.loadFromStorage();
 
   const ui = {
@@ -11,7 +12,6 @@
     monthFilter: 'all',
     searchFilter: '',
     expensePage: 1,
-    expensePageSize: 10,
     analysisSubCategoryFilter: 'all',
     lastRepeatedExpense: null,
     invFold: 'all',
@@ -356,9 +356,6 @@
       panel.classList.toggle('hidden', !show);
       panel.hidden = !show;
     }
-    if (tabName === 'expenses') {
-      renderExpenseList();
-    }
   }
 
   /* Hero Rendering */
@@ -629,29 +626,6 @@
     banner.classList.remove('hidden');
   }
 
-  function computeExpensePageSize(sampleRowHeight) {
-    if (window.innerWidth <= 820) {
-      ui.expensePageSize = 10;
-      return ui.expensePageSize;
-    }
-    const leftCol = document.querySelector('.expenses-left');
-    const rightCard = document.querySelector('.expenses-right > .card');
-    const listEl = $('expense-list');
-    if (!leftCol || !rightCard || !listEl) return ui.expensePageSize;
-
-    const leftHeight = leftCol.getBoundingClientRect().height;
-    if (leftHeight <= 0) return ui.expensePageSize;
-
-    const listOffset = listEl.getBoundingClientRect().top - rightCard.getBoundingClientRect().top;
-    const footerReserve = 66;
-    const available = leftHeight - listOffset - footerReserve;
-    const rowHeight = sampleRowHeight && sampleRowHeight >= 48 ? sampleRowHeight : 67;
-    const rowStride = rowHeight + 8;
-    const fitCount = Math.floor((available + 8) / rowStride);
-    ui.expensePageSize = Math.max(6, Math.min(25, fitCount));
-    return ui.expensePageSize;
-  }
-
   function buildPageNumbers(current, total) {
     if (total <= 5) {
       return Array.from({ length: total }, (_, i) => i + 1);
@@ -666,7 +640,7 @@
     return pages;
   }
 
-  function renderExpensePagination(totalItems, pageSize, totalPages, startIdx, endIdx) {
+  function renderExpensePagination(totalItems, totalPages, startIdx, endIdx) {
     const nav = $('expense-pagination');
     nav.textContent = '';
     if (totalPages <= 1) {
@@ -678,7 +652,7 @@
     nav.appendChild(el(
       'span',
       'pagination-info tabular-nums',
-      `Showing ${startIdx + 1}–${endIdx} of ${totalItems} (${pageSize}/page)`
+      `Showing ${startIdx + 1}–${endIdx} of ${totalItems}`
     ));
 
     const controls = el('div', 'pagination-controls');
@@ -734,8 +708,6 @@
     renderQuickRepeatStrip();
     renderRepeatBanner();
     const list = $('expense-list');
-    const existingRow = list.querySelector('.item-row');
-    const sampleRowHeight = existingRow ? existingRow.getBoundingClientRect().height : 0;
     list.textContent = '';
     const filteredExpenses = getFilteredExpenses();
     const filteredAdjustments = getFilteredAdjustments();
@@ -757,11 +729,10 @@
       return;
     }
 
-    const pageSize = computeExpensePageSize(sampleRowHeight);
-    const totalPages = Math.max(1, Math.ceil(combined.length / pageSize));
+    const totalPages = Math.max(1, Math.ceil(combined.length / EXPENSES_PER_PAGE));
     ui.expensePage = Math.min(Math.max(1, ui.expensePage), totalPages);
-    const startIdx = (ui.expensePage - 1) * pageSize;
-    const endIdx = Math.min(startIdx + pageSize, combined.length);
+    const startIdx = (ui.expensePage - 1) * EXPENSES_PER_PAGE;
+    const endIdx = Math.min(startIdx + EXPENSES_PER_PAGE, combined.length);
     const pageItems = combined.slice(startIdx, endIdx);
 
     for (const entry of pageItems) {
@@ -853,7 +824,7 @@
       list.appendChild(row);
     }
 
-    renderExpensePagination(combined.length, pageSize, totalPages, startIdx, endIdx);
+    renderExpensePagination(combined.length, totalPages, startIdx, endIdx);
   }
 
   function startEditExpense(exp) {
@@ -2258,16 +2229,6 @@
       ui.searchFilter = e.target.value;
       ui.expensePage = 1;
       renderExpenseList();
-    });
-
-    let resizeTimer = null;
-    window.addEventListener('resize', () => {
-      clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => {
-        if (ui.activeTab === 'expenses') {
-          renderExpenseList();
-        }
-      }, 120);
     });
 
     $('repeat-undo-btn').addEventListener('click', () => {
