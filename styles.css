@@ -475,7 +475,9 @@ select:focus {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+  min-height: 20px;
+  white-space: nowrap;
 }
 
 .btn-link {
@@ -488,6 +490,8 @@ select:focus {
   font-weight: 600;
   color: var(--accent);
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .btn-link:hover {
@@ -530,11 +534,35 @@ select:focus {
 .field-label-actions {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
-.btn-link-danger {
+.btn-icon-danger {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+.btn-icon-danger:hover {
   color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.btn-icon-danger:focus-visible {
+  outline: 2px solid var(--danger);
+  outline-offset: 1px;
 }
 
 .tag-pill-wrap {
