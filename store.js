@@ -1168,7 +1168,11 @@
     return new Date(ts).toISOString();
   }
 
-  function resetExpensesCounter(state) {
+  function isSalaryLabel(label) {
+    return /\bsalary\b/i.test(String(label || '').trim());
+  }
+
+  function resetExpensesCounter(state, resetDate) {
     let maxTs = 0;
     for (const exp of state.expenses || []) {
       const ts = Date.parse(exp.createdAt);
@@ -1180,7 +1184,7 @@
       settings: {
         ...state.settings,
         expensesCounterResetAt: new Date(resetMs).toISOString(),
-        expensesCounterResetDate: todayISO()
+        expensesCounterResetDate: resetDate || todayISO()
       }
     };
   }
@@ -1339,13 +1343,17 @@
       amount,
       date: input.date || todayISO()
     };
-    return {
+    let nextState = {
       ...state,
       balance: {
         ...state.balance,
         incomes: [income, ...state.balance.incomes]
       }
     };
+    if (isSalaryLabel(label)) {
+      nextState = resetExpensesCounter(nextState, income.date);
+    }
+    return nextState;
   }
 
   function deleteIncome(state, id) {

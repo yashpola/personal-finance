@@ -380,23 +380,6 @@
         ? 'Cash (Synced)'
         : 'Cash Available';
 
-    const tx = summary.totalInvestmentTransfers || 0;
-    const txPart = tx > 0
-      ? ` + Sold Inv ${formatMoney(tx)}`
-      : tx < 0
-        ? ` − Invested ${formatMoney(Math.abs(tx))}`
-        : '';
-    const adj = summary.totalBalanceAdjustments || 0;
-    const adjPart = adj > 0
-      ? ` + Adj ${formatMoney(adj)}`
-      : adj < 0
-        ? ` − Adj ${formatMoney(Math.abs(adj))}`
-        : '';
-    const baseStr = `Starting ${formatMoney(summary.baseBalance)} + Income ${formatMoney(summary.totalIncome)} − Expenses ${formatMoney(summary.totalExpenses)}${txPart}${adjPart}`;
-    $('hero-formula').textContent = deduct
-      ? `${baseStr} − Investments ${formatMoney(summary.totalInvestments)}`
-      : baseStr;
-
     $('metric-networth').textContent = formatMoney(summary.netWorth);
     $('metric-expenses').textContent = formatMoney(summary.displayedExpenses);
     const expCount = summary.displayedExpensesCount;
@@ -405,7 +388,6 @@
     $('metric-expenses-sub').textContent = isResetActive && resetDate
       ? `${expCount} ${expCount === 1 ? 'entry' : 'entries'} • since ${resetDate}`
       : `${expCount} ${expCount === 1 ? 'entry' : 'entries'}`;
-    $('clear-expenses-reset-btn').classList.toggle('hidden', !isResetActive);
     $('metric-investments').textContent = formatMoney(summary.totalInvestments);
 
     const invCount = state.investments.bonds.length
@@ -2294,14 +2276,6 @@
     });
 
     // Expense Form & Custom Categories/Subcategories/Tags & Balance Corrections
-    $('reset-expenses-counter-btn').addEventListener('click', () => {
-      state = Store.resetExpensesCounter(state);
-      persistAndRender();
-    });
-    $('clear-expenses-reset-btn').addEventListener('click', () => {
-      state = Store.clearExpensesCounterReset(state);
-      persistAndRender();
-    });
     $('open-correction-btn').addEventListener('click', () => {
       setActiveTab('expenses');
       setEntryMode('correction');

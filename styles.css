@@ -189,17 +189,11 @@ body {
   font-weight: 750;
   letter-spacing: -0.03em;
   line-height: 1.1;
-  margin: 4px 0 6px;
+  margin: 4px 0 14px;
 }
 
 .hero-amount.is-negative {
   color: var(--danger);
-}
-
-.hero-formula {
-  margin: 0 0 14px;
-  font-size: 0.85rem;
-  color: var(--text-muted);
 }
 
 .hero-actions {
@@ -229,6 +223,12 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.field-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
 }
 
 .metric-label {

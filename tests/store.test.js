@@ -534,7 +534,7 @@ test('supports balance corrections up and down without requiring category or aff
   assert.equal(Store.computeSummary(state).cashBalance, 1070);
 });
 
-test('resets top-panel total expenses counter without deleting history or altering balance', () => {
+test('resets top-panel total expenses counter when a new salary income is recorded', () => {
   let state = Store.createEmptyState();
   state = Store.setBaseBalance(state, 1000);
   state = Store.addExpense(state, {
@@ -545,18 +545,30 @@ test('resets top-panel total expenses counter without deleting history or alteri
     date: '2026-12-01'
   });
 
+  // Non-salary income should NOT reset the expenses counter
+  state = Store.addIncome(state, {
+    label: 'Freelance Bonus',
+    amount: 200,
+    date: '2026-12-10'
+  });
   assert.equal(Store.computeSummary(state).displayedExpenses, 45);
   assert.equal(Store.computeSummary(state).displayedExpensesCount, 1);
 
-  state = Store.resetExpensesCounter(state);
+  // Recording a Salary income automatically resets the counter without deleting history
+  state = Store.addIncome(state, {
+    label: 'Monthly Salary',
+    amount: 4000,
+    date: '2026-12-15'
+  });
   let summary = Store.computeSummary(state);
   assert.equal(summary.displayedExpenses, 0);
   assert.equal(summary.displayedExpensesCount, 0);
+  assert.equal(summary.expensesCounterResetDate, '2026-12-15');
   assert.equal(summary.totalExpenses, 45);
-  assert.equal(summary.cashBalance, 955);
+  assert.equal(summary.cashBalance, 5155);
   assert.equal(state.expenses.length, 1);
 
-  // New and repeated expenses after reset count toward the new period
+  // New and repeated expenses after salary count toward the new cycle
   state = Store.addExpense(state, {
     amount: 12.5,
     category: 'food',
@@ -572,13 +584,7 @@ test('resets top-panel total expenses counter without deleting history or alteri
   assert.equal(summary.displayedExpenses, 57.5);
   assert.equal(summary.displayedExpensesCount, 2);
   assert.equal(summary.totalExpenses, 102.5);
-  assert.equal(summary.cashBalance, 897.5);
-
-  // Clearing the reset restores the all-time total
-  state = Store.clearExpensesCounterReset(restored);
-  summary = Store.computeSummary(state);
-  assert.equal(summary.displayedExpenses, 102.5);
-  assert.equal(summary.displayedExpensesCount, 3);
+  assert.equal(summary.cashBalance, 5097.5);
 });
 
 test('computes both overall and custom date range spending breakdowns accurately', () => {

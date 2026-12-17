@@ -46,9 +46,6 @@
           <span id="balance-mode-badge" class="pill-badge">Cash Available</span>
         </div>
         <div id="hero-balance" class="hero-amount tabular-nums">S$0.00</div>
-        <p id="hero-formula" class="hero-formula tabular-nums">
-          Starting S$0.00 + Income S$0.00 − Expenses S$0.00
-        </p>
         <div class="hero-actions">
           <button type="button" id="open-income-dialog" class="btn btn-primary btn-sm">
             + Add Income
@@ -70,27 +67,7 @@
         </div>
 
         <div class="metric-card">
-          <div class="metric-label-row">
-            <span class="metric-label">Total Expenses</span>
-            <div class="field-label-actions">
-              <button
-                type="button"
-                id="clear-expenses-reset-btn"
-                class="btn-link hidden"
-                title="Show all-time total expenses"
-              >
-                All
-              </button>
-              <button
-                type="button"
-                id="reset-expenses-counter-btn"
-                class="btn-link"
-                title="Reset counter to zero to start counting newly (keeps history &amp; balance)"
-              >
-                Reset
-              </button>
-            </div>
-          </div>
+          <span class="metric-label">Total Expenses</span>
           <strong id="metric-expenses" class="metric-value metric-danger tabular-nums">S$0.00</strong>
           <span id="metric-expenses-sub" class="metric-sub tabular-nums">0 entries</span>
         </div>
@@ -846,6 +823,7 @@
             <button type="submit" class="btn btn-primary btn-block">+ Add Income</button>
           </div>
         </div>
+        <p class="field-hint muted">Recording income with "Salary" in the source automatically resets the top-panel Total Expenses counter for your new cycle.</p>
       </form>
 
       <div class="income-history-wrap">
