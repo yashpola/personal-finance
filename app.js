@@ -12,11 +12,15 @@
     monthFilter: 'all',
     searchFilter: '',
     expensePage: 1,
+    breakdownMode: 'overall',
+    breakdownStartDate: '',
+    breakdownEndDate: '',
     analysisSubCategoryFilter: 'all',
     lastRepeatedExpense: null,
     invFold: 'all',
     editingExpenseId: null,
-    editingStockId: null
+    editingStockId: null,
+    editingCommodityId: null
   };
 
   function $(id) {
@@ -209,9 +213,14 @@
     syncSubcategoryOptions();
     renderExpenseTagOptions('personal');
     setEntryMode('expense');
-    $('expense-date').value = Store.todayISO();
-    $('income-date').value = Store.todayISO();
-    $('snapshot-date').value = Store.todayISO();
+    const today = Store.todayISO();
+    $('expense-date').value = today;
+    $('income-date').value = today;
+    $('snapshot-date').value = today;
+    ui.breakdownStartDate = `${today.slice(0, 7)}-01`;
+    ui.breakdownEndDate = today;
+    $('breakdown-start-date').value = ui.breakdownStartDate;
+    $('breakdown-end-date').value = ui.breakdownEndDate;
   }
 
   function syncInlineTaxonomyDeleteButtons() {
@@ -389,11 +398,20 @@
       : baseStr;
 
     $('metric-networth').textContent = formatMoney(summary.netWorth);
-    $('metric-expenses').textContent = formatMoney(summary.totalExpenses);
-    $('metric-expenses-sub').textContent = `${state.expenses.length} ${state.expenses.length === 1 ? 'entry' : 'entries'}`;
+    $('metric-expenses').textContent = formatMoney(summary.displayedExpenses);
+    const expCount = summary.displayedExpensesCount;
+    const isResetActive = Boolean(state.settings && state.settings.expensesCounterResetAt);
+    const resetDate = summary.expensesCounterResetDate;
+    $('metric-expenses-sub').textContent = isResetActive && resetDate
+      ? `${expCount} ${expCount === 1 ? 'entry' : 'entries'} • since ${resetDate}`
+      : `${expCount} ${expCount === 1 ? 'entry' : 'entries'}`;
+    $('clear-expenses-reset-btn').classList.toggle('hidden', !isResetActive);
     $('metric-investments').textContent = formatMoney(summary.totalInvestments);
 
-    const invCount = state.investments.bonds.length + state.investments.etfs.length + state.investments.stocks.length;
+    const invCount = state.investments.bonds.length
+      + state.investments.etfs.length
+      + state.investments.stocks.length
+      + (state.investments.commodities || []).length;
     $('metric-investments-sub').textContent = `${invCount} ${invCount === 1 ? 'holding' : 'holdings'}`;
 
     $('tab-expenses-count').textContent = String(state.expenses.length);
@@ -456,9 +474,32 @@
     }
   }
 
-  function renderExpenseBreakdown(summary) {
-    const total = summary.totalExpenses;
+  function renderExpenseBreakdown() {
+    const isCustom = ui.breakdownMode === 'custom';
+    $('breakdown-date-range').classList.toggle('hidden', !isCustom);
+    document.querySelectorAll('[data-breakdown-mode]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.breakdownMode === ui.breakdownMode);
+    });
+
+    const range = isCustom
+      ? { startDate: ui.breakdownStartDate, endDate: ui.breakdownEndDate }
+      : null;
+    const dataSummary = Store.computeExpenseBreakdown(state, range);
+    const total = dataSummary.totalExpenses;
     const allTags = Store.getAllTags(state);
+
+    if (isCustom) {
+      const rangeLabel = ui.breakdownStartDate && ui.breakdownEndDate
+        ? `${ui.breakdownStartDate} → ${ui.breakdownEndDate}`
+        : ui.breakdownStartDate
+          ? `From ${ui.breakdownStartDate}`
+          : ui.breakdownEndDate
+            ? `Up to ${ui.breakdownEndDate}`
+            : 'Custom range';
+      $('breakdown-range-summary').textContent = `${rangeLabel} • ${formatMoney(total)} (${dataSummary.count})`;
+    } else {
+      $('breakdown-range-summary').textContent = `Overall • ${formatMoney(total)} (${dataSummary.count})`;
+    }
 
     const bar = $('tag-split-bar');
     const legend = $('tag-split-legend');
@@ -468,7 +509,7 @@
     if (total > 0) {
       const parts = [];
       for (const tag of allTags) {
-        const amt = summary.byTag[tag.id] || 0;
+        const amt = dataSummary.byTag[tag.id] || 0;
         const pct = Math.round((amt / total) * 100);
         if (amt > 0) {
           const seg = el('div', 'bar-segment');
@@ -487,11 +528,11 @@
         seg.style.backgroundColor = tag.color;
         bar.appendChild(seg);
       }
-      $('tag-split-summary').textContent = 'No expenses yet';
+      $('tag-split-summary').textContent = isCustom ? 'No expenses in range' : 'No expenses yet';
     }
 
     for (const tag of allTags) {
-      const amt = summary.byTag[tag.id] || 0;
+      const amt = dataSummary.byTag[tag.id] || 0;
       const item = el('span', 'legend-item');
       const dot = el('i', 'dot');
       dot.style.backgroundColor = tag.color;
@@ -505,7 +546,7 @@
     container.textContent = '';
 
     for (const cat of Store.getAllCategories(state)) {
-      const data = summary.byCategory[cat.id];
+      const data = dataSummary.byCategory[cat.id];
       const pct = total > 0 ? Math.round((data.total / total) * 100) : 0;
 
       const row = el('div', 'cat-row');
@@ -859,13 +900,20 @@
   /* Investments Rendering */
   function renderInvestments(summary) {
     const total = summary.totalInvestments;
-    const bondsPct = total > 0 ? Math.round((summary.totalBonds / total) * 100) : 0;
-    const etfsPct = total > 0 ? Math.round((summary.totalEtfs / total) * 100) : 0;
-    const stocksPct = total > 0 ? Math.max(0, 100 - bondsPct - etfsPct) : 0;
+    const bondsWidth = total > 0 ? (summary.totalBonds / total) * 100 : 0;
+    const etfsWidth = total > 0 ? (summary.totalEtfs / total) * 100 : 0;
+    const stocksWidth = total > 0 ? (summary.totalStocks / total) * 100 : 0;
+    const commoditiesWidth = total > 0 ? (summary.totalCommodities / total) * 100 : 0;
 
-    $('bar-bonds').style.width = `${bondsPct}%`;
-    $('bar-etfs').style.width = `${etfsPct}%`;
-    $('bar-stocks').style.width = `${stocksPct}%`;
+    const bondsPct = Math.round(bondsWidth);
+    const etfsPct = Math.round(etfsWidth);
+    const stocksPct = Math.round(stocksWidth);
+    const commoditiesPct = Math.round(commoditiesWidth);
+
+    $('bar-bonds').style.width = `${bondsWidth}%`;
+    $('bar-etfs').style.width = `${etfsWidth}%`;
+    $('bar-stocks').style.width = `${stocksWidth}%`;
+    $('bar-commodities').style.width = `${commoditiesWidth}%`;
 
     $('inv-total-bonds').textContent = formatMoney(summary.totalBonds);
     $('inv-pct-bonds').textContent = `${bondsPct}%`;
@@ -873,16 +921,20 @@
     $('inv-pct-etfs').textContent = `${etfsPct}%`;
     $('inv-total-stocks').textContent = formatMoney(summary.totalStocks);
     $('inv-pct-stocks').textContent = `${stocksPct}%`;
+    $('inv-total-commodities').textContent = formatMoney(summary.totalCommodities);
+    $('inv-pct-commodities').textContent = `${commoditiesPct}%`;
 
     $('bonds-badge-total').textContent = formatMoney(summary.totalBonds);
     $('etfs-badge-total').textContent = formatMoney(summary.totalEtfs);
     $('stocks-badge-total').textContent = formatMoney(summary.totalStocks);
+    $('commodities-badge-total').textContent = formatMoney(summary.totalCommodities);
 
     const grid = document.querySelector('.investments-grid');
     grid.classList.toggle('is-focused', ui.invFold !== 'all');
     $('fold-bonds').classList.toggle('hidden', ui.invFold !== 'all' && ui.invFold !== 'bonds');
     $('fold-etfs').classList.toggle('hidden', ui.invFold !== 'all' && ui.invFold !== 'etfs');
     $('fold-stocks').classList.toggle('hidden', ui.invFold !== 'all' && ui.invFold !== 'stocks');
+    $('fold-commodities').classList.toggle('hidden', ui.invFold !== 'all' && ui.invFold !== 'commodities');
 
     document.querySelectorAll('[data-inv-fold]').forEach((btn) => {
       btn.classList.toggle('is-active', btn.dataset.invFold === ui.invFold);
@@ -899,10 +951,15 @@
       $('stock-adjust-balance').checked = syncEnabled;
       updateStockPreview();
     }
+    if (!ui.editingCommodityId) {
+      $('commodity-adjust-balance').checked = syncEnabled;
+      updateCommodityPreview();
+    }
 
     renderBondsList();
     renderEtfsList();
     renderStocksList();
+    renderCommoditiesList();
   }
 
   function renderBondsList() {
@@ -1276,6 +1333,140 @@
     updateStockPreview();
   }
 
+  function renderCommoditiesList() {
+    const list = $('commodities-list');
+    list.textContent = '';
+    const commodities = state.investments.commodities || [];
+    if (commodities.length === 0) {
+      list.appendChild(el('div', 'empty-state', 'No commodities added yet.'));
+      return;
+    }
+
+    for (const item of commodities) {
+      const card = el('div', 'stock-card');
+
+      const curTotal = Store.getCommodityTotal(item);
+      const costTotal = Store.getCommodityCostBasis(item);
+      const gain = Store.roundMoney(curTotal - costTotal);
+      const qtyText = `${formatShares(item.quantity)} ${item.unit || 'units'} @ ${formatMoney(item.pricePerUnit)}`;
+
+      const topRow = el('div', 'stock-card-top');
+      const titleLine = el('div', 'item-title-line', item.name);
+      if (item.unit && item.unit !== 'units') {
+        titleLine.appendChild(el('span', 'pill-badge', item.unit));
+      }
+      topRow.appendChild(titleLine);
+      topRow.appendChild(el('span', 'item-amount tabular-nums', formatMoney(curTotal)));
+
+      const metaRow = el('div', 'stock-card-meta');
+      metaRow.appendChild(el('span', 'item-meta tabular-nums', qtyText));
+
+      const actions = el('div', 'item-actions');
+      const editBtn = el('button', 'btn btn-ghost btn-xs', 'Edit');
+      editBtn.type = 'button';
+      editBtn.addEventListener('click', () => startEditCommodity(item));
+
+      const sellBtn = el('button', 'btn btn-ghost btn-xs', 'Sell');
+      sellBtn.type = 'button';
+      sellBtn.title = 'Sell entire holding and add proceeds to Main Balance';
+      sellBtn.addEventListener('click', () => {
+        if (ui.editingCommodityId === item.id) cancelEditCommodity();
+        state = Store.sellCommodity(state, item.id, true);
+        persistAndRender();
+      });
+
+      const delBtn = el('button', 'btn btn-ghost btn-xs', 'Delete');
+      delBtn.type = 'button';
+      delBtn.addEventListener('click', () => {
+        if (ui.editingCommodityId === item.id) cancelEditCommodity();
+        state = Store.deleteCommodity(state, item.id);
+        persistAndRender();
+      });
+
+      actions.appendChild(editBtn);
+      actions.appendChild(sellBtn);
+      actions.appendChild(delBtn);
+      metaRow.appendChild(actions);
+
+      card.appendChild(topRow);
+      card.appendChild(metaRow);
+
+      if (item.buyPrice !== null && item.buyPrice !== undefined) {
+        const footer = el('div', 'stock-card-footer');
+        const { statusClass, text: gainLabel } = formatGainLoss(gain, costTotal, 'At cost basis');
+        footer.appendChild(el('span', statusClass, gainLabel));
+        footer.appendChild(el('span', 'muted tabular-nums', `Cost ${formatMoney(costTotal)}`));
+        card.appendChild(footer);
+      }
+
+      list.appendChild(card);
+    }
+  }
+
+  function updateCommodityPreview() {
+    const qty = Number($('commodity-quantity').value);
+    const price = Number($('commodity-price').value);
+    const buyPriceVal = $('commodity-buy-price').value;
+    const buyPrice = buyPriceVal !== '' ? Number(buyPriceVal) : null;
+    const total = Number.isFinite(qty) && qty > 0 && Number.isFinite(price) && price >= 0
+      ? Store.roundMoney(qty * price)
+      : 0;
+    $('commodity-preview-total').textContent = formatDisplayOnly(total);
+
+    const impactEl = $('commodity-cash-impact');
+    if (!impactEl) return;
+
+    if (ui.editingCommodityId) {
+      const existing = (state.investments.commodities || []).find((c) => c.id === ui.editingCommodityId);
+      if (existing && Number.isFinite(qty) && qty > 0 && Number.isFinite(price) && price >= 0) {
+        const delta = Math.round((qty - existing.quantity) * 1000000) / 1000000;
+        if (delta > 0) {
+          const cost = Store.roundMoney(delta * price);
+          impactEl.textContent = `Adjust Main Balance (buying +${formatShares(delta)} → −${formatDisplayOnly(cost)})`;
+        } else if (delta < 0) {
+          const proceeds = Store.roundMoney(Math.abs(delta) * price);
+          impactEl.textContent = `Adjust Main Balance (selling ${formatShares(Math.abs(delta))} → +${formatDisplayOnly(proceeds)})`;
+        } else {
+          impactEl.textContent = `Price update only (${formatDisplayOnly(0)} Main Balance change)`;
+        }
+        return;
+      }
+    }
+
+    const unitCost = buyPrice !== null && Number.isFinite(buyPrice) && buyPrice >= 0 ? buyPrice : price;
+    const cost = Number.isFinite(qty) && qty > 0 && Number.isFinite(unitCost) && unitCost >= 0
+      ? Store.roundMoney(qty * unitCost)
+      : 0;
+    impactEl.textContent = cost > 0
+      ? `Subtract ${formatDisplayOnly(cost)} from Main Balance`
+      : 'Subtract purchase cost from Main Balance';
+  }
+
+  function startEditCommodity(item) {
+    ui.editingCommodityId = item.id;
+    $('commodity-edit-id').value = item.id;
+    $('commodity-name').value = item.name;
+    $('commodity-unit').value = item.unit === 'units' ? '' : (item.unit || '');
+    $('commodity-quantity').value = item.quantity;
+    $('commodity-price').value = displayAmount(item.pricePerUnit);
+    $('commodity-buy-price').value = item.buyPrice !== null && item.buyPrice !== undefined ? displayAmount(item.buyPrice) : '';
+    $('commodity-adjust-balance').checked = Boolean(state.settings.syncInvestmentsWithBalance);
+    $('commodity-submit-btn').textContent = 'Save Commodity';
+    $('cancel-edit-commodity').classList.remove('hidden');
+    updateCommodityPreview();
+    $('commodity-quantity').focus();
+  }
+
+  function cancelEditCommodity() {
+    ui.editingCommodityId = null;
+    $('commodity-edit-id').value = '';
+    $('commodity-form').reset();
+    $('commodity-adjust-balance').checked = Boolean(state.settings.syncInvestmentsWithBalance);
+    $('commodity-submit-btn').textContent = 'Add Commodity';
+    $('cancel-edit-commodity').classList.add('hidden');
+    updateCommodityPreview();
+  }
+
   /* Analysis Rendering */
   function renderGrowthChart(snapshots) {
     const wrap = $('growth-chart-wrap');
@@ -1645,6 +1836,15 @@
         value: summary.totalStocks,
         gain: inv.stocksGain,
         gainPct: inv.stocksGainPct
+      },
+      {
+        label: 'Commodities',
+        dotClass: 'dot-commodities',
+        count: (state.investments.commodities || []).length,
+        cost: summary.totalCommoditiesCost,
+        value: summary.totalCommodities,
+        gain: inv.commoditiesGain,
+        gainPct: inv.commoditiesGainPct
       }
     ];
 
@@ -1680,11 +1880,19 @@
       const row = el('div', 'item-row');
       const main = el('div', 'item-main');
       main.appendChild(el('div', 'item-title-line tabular-nums', `${snap.date}${snap.note ? ` • ${snap.note}` : ''}`));
-      if (snap.bonds || snap.etfs || snap.stocks) {
+      if (snap.bonds || snap.etfs || snap.stocks || snap.commodities) {
+        const parts = [
+          `Bonds ${formatMoney(snap.bonds)}`,
+          `ETFs ${formatMoney(snap.etfs)}`,
+          `Stocks ${formatMoney(snap.stocks)}`
+        ];
+        if (snap.commodities) {
+          parts.push(`Commodities ${formatMoney(snap.commodities)}`);
+        }
         main.appendChild(el(
           'div',
           'item-meta tabular-nums',
-          `Bonds ${formatMoney(snap.bonds)} • ETFs ${formatMoney(snap.etfs)} • Stocks ${formatMoney(snap.stocks)}`
+          parts.join(' • ')
         ));
       }
       const right = el('div', 'item-right');
@@ -1965,7 +2173,7 @@
     renderExpenseTagOptions();
     const summary = Store.computeSummary(state);
     renderHero(summary);
-    renderExpenseBreakdown(summary);
+    renderExpenseBreakdown();
     renderExpenseList();
     renderInvestments(summary);
     renderAnalysis();
@@ -1983,6 +2191,10 @@
       if (ui.editingStockId) {
         const st = state.investments.stocks.find((s) => s.id === ui.editingStockId);
         if (st) startEditStock(st);
+      }
+      if (ui.editingCommodityId) {
+        const cm = (state.investments.commodities || []).find((c) => c.id === ui.editingCommodityId);
+        if (cm) startEditCommodity(cm);
       }
       if (ui.editingExpenseId) {
         const ex = state.expenses.find((x) => x.id === ui.editingExpenseId);
@@ -2014,6 +2226,14 @@
     });
 
     // Expense Form & Custom Categories/Subcategories/Tags & Balance Corrections
+    $('reset-expenses-counter-btn').addEventListener('click', () => {
+      state = Store.resetExpensesCounter(state);
+      persistAndRender();
+    });
+    $('clear-expenses-reset-btn').addEventListener('click', () => {
+      state = Store.clearExpensesCounterReset(state);
+      persistAndRender();
+    });
     $('open-correction-btn').addEventListener('click', () => {
       setActiveTab('expenses');
       setEntryMode('correction');
@@ -2214,6 +2434,22 @@
       persistAndRender();
     });
 
+    // Spending Breakdown Date Range
+    document.querySelectorAll('[data-breakdown-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        ui.breakdownMode = btn.dataset.breakdownMode;
+        renderExpenseBreakdown();
+      });
+    });
+    $('breakdown-start-date').addEventListener('change', (e) => {
+      ui.breakdownStartDate = e.target.value;
+      renderExpenseBreakdown();
+    });
+    $('breakdown-end-date').addEventListener('change', (e) => {
+      ui.breakdownEndDate = e.target.value;
+      renderExpenseBreakdown();
+    });
+
     // Expense Filters
     $('filter-category').addEventListener('change', (e) => {
       ui.categoryFilter = e.target.value;
@@ -2327,6 +2563,33 @@
         state = Store.addStock(state, payload);
         e.target.reset();
         updateStockPreview();
+      }
+      persistAndRender();
+    });
+
+    // Commodity Form
+    $('commodity-quantity').addEventListener('input', updateCommodityPreview);
+    $('commodity-price').addEventListener('input', updateCommodityPreview);
+    $('commodity-buy-price').addEventListener('input', updateCommodityPreview);
+    $('cancel-edit-commodity').addEventListener('click', cancelEditCommodity);
+    $('commodity-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const rawBuy = $('commodity-buy-price').value;
+      const payload = {
+        name: $('commodity-name').value,
+        unit: $('commodity-unit').value,
+        quantity: $('commodity-quantity').value,
+        pricePerUnit: toBaseAmount($('commodity-price').value),
+        buyPrice: rawBuy !== '' ? toBaseAmount(rawBuy) : '',
+        adjustBalance: $('commodity-adjust-balance').checked
+      };
+      if (ui.editingCommodityId) {
+        state = Store.updateCommodity(state, ui.editingCommodityId, payload);
+        cancelEditCommodity();
+      } else {
+        state = Store.addCommodity(state, payload);
+        e.target.reset();
+        updateCommodityPreview();
       }
       persistAndRender();
     });

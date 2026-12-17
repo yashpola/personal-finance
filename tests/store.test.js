@@ -534,6 +534,144 @@ test('supports balance corrections up and down without requiring category or aff
   assert.equal(Store.computeSummary(state).cashBalance, 1070);
 });
 
+test('resets top-panel total expenses counter without deleting history or altering balance', () => {
+  let state = Store.createEmptyState();
+  state = Store.setBaseBalance(state, 1000);
+  state = Store.addExpense(state, {
+    amount: 45,
+    category: 'food',
+    subcategory: 'meals',
+    tag: 'personal',
+    date: '2026-12-01'
+  });
+
+  assert.equal(Store.computeSummary(state).displayedExpenses, 45);
+  assert.equal(Store.computeSummary(state).displayedExpensesCount, 1);
+
+  state = Store.resetExpensesCounter(state);
+  let summary = Store.computeSummary(state);
+  assert.equal(summary.displayedExpenses, 0);
+  assert.equal(summary.displayedExpensesCount, 0);
+  assert.equal(summary.totalExpenses, 45);
+  assert.equal(summary.cashBalance, 955);
+  assert.equal(state.expenses.length, 1);
+
+  // New and repeated expenses after reset count toward the new period
+  state = Store.addExpense(state, {
+    amount: 12.5,
+    category: 'food',
+    subcategory: 'snacks',
+    tag: 'personal',
+    date: '2026-12-17'
+  });
+  const firstId = state.expenses[state.expenses.length - 1].id;
+  state = Store.repeatExpense(state, firstId, '2026-12-17');
+
+  const restored = Store.normalizeState(JSON.parse(JSON.stringify(state)));
+  summary = Store.computeSummary(restored);
+  assert.equal(summary.displayedExpenses, 57.5);
+  assert.equal(summary.displayedExpensesCount, 2);
+  assert.equal(summary.totalExpenses, 102.5);
+  assert.equal(summary.cashBalance, 897.5);
+
+  // Clearing the reset restores the all-time total
+  state = Store.clearExpensesCounterReset(restored);
+  summary = Store.computeSummary(state);
+  assert.equal(summary.displayedExpenses, 102.5);
+  assert.equal(summary.displayedExpensesCount, 3);
+});
+
+test('computes both overall and custom date range spending breakdowns accurately', () => {
+  let state = Store.createEmptyState();
+  state = Store.addExpense(state, {
+    amount: 30,
+    category: 'food',
+    subcategory: 'meals',
+    tag: 'personal',
+    date: '2026-11-15'
+  });
+  state = Store.addExpense(state, {
+    amount: 80,
+    category: 'shopping',
+    subcategory: 'groceries',
+    tag: 'family',
+    date: '2026-12-05'
+  });
+  state = Store.addExpense(state, {
+    amount: 20,
+    category: 'food',
+    subcategory: 'snacks',
+    tag: 'personal',
+    date: '2026-12-17'
+  });
+
+  const overall = Store.computeExpenseBreakdown(state);
+  assert.equal(overall.totalExpenses, 130);
+  assert.equal(overall.count, 3);
+  assert.equal(overall.byCategory.food.total, 50);
+
+  const decOnly = Store.computeExpenseBreakdown(state, {
+    startDate: '2026-12-01',
+    endDate: '2026-12-17'
+  });
+  assert.equal(decOnly.totalExpenses, 100);
+  assert.equal(decOnly.count, 2);
+  assert.equal(decOnly.byTag.personal, 20);
+  assert.equal(decOnly.byTag.family, 80);
+  assert.equal(decOnly.byCategory.food.total, 20);
+  assert.equal(decOnly.byCategory.food.subcategories.snacks, 20);
+  assert.equal(decOnly.byCategory.shopping.total, 80);
+});
+
+test('supports commodities investments with gain/loss, balance sync, and snapshots', () => {
+  let state = Store.createEmptyState();
+  state = Store.setBaseBalance(state, 10000);
+
+  // Add Gold with buyPrice and adjustBalance: true (costs 2 * 3000 = 6000)
+  state = Store.addCommodity(state, {
+    name: 'Gold',
+    unit: 'oz',
+    quantity: 2,
+    pricePerUnit: 3500,
+    buyPrice: 3000,
+    adjustBalance: true
+  });
+
+  let summary = Store.computeSummary(state);
+  assert.equal(summary.totalCommodities, 7000);
+  assert.equal(summary.totalCommoditiesCost, 6000);
+  assert.equal(summary.totalInvestments, 7000);
+  assert.equal(summary.cashBalance, 4000);
+  assert.equal(summary.netWorth, 11000);
+
+  const analysis = Store.computeAnalysis(state);
+  assert.equal(analysis.investments.commoditiesGain, 1000);
+  assert.equal(analysis.investments.commoditiesGainPct, 16.7);
+
+  // Snapshot includes commodities
+  state = Store.addInvestmentSnapshot(state, { date: '2026-12-17', note: 'With gold' });
+  assert.equal(state.investments.snapshots[0].commodities, 7000);
+  assert.equal(state.investments.snapshots[0].total, 7000);
+
+  // Edit quantity down by 0.5 oz at 3600/oz -> proceeds +1800 to balance
+  const goldId = state.investments.commodities[0].id;
+  state = Store.updateCommodity(state, goldId, {
+    quantity: 1.5,
+    pricePerUnit: 3600,
+    adjustBalance: true
+  });
+  summary = Store.computeSummary(state);
+  assert.equal(summary.totalCommodities, 5400);
+  assert.equal(summary.cashBalance, 5800);
+
+  // Sell remaining 1.5 oz -> +5400 proceeds to balance, holding removed
+  state = Store.sellCommodity(state, goldId, true);
+  summary = Store.computeSummary(state);
+  assert.equal(state.investments.commodities.length, 0);
+  assert.equal(summary.totalCommodities, 0);
+  assert.equal(summary.cashBalance, 11200);
+});
+
 let passed = 0;
 for (const t of tests) {
   try {

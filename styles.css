@@ -22,6 +22,7 @@
   --bonds-color: #0ea5e9;
   --etfs-color: #10b981;
   --stocks-color: #6366f1;
+  --commodities-color: #f59e0b;
 
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
   --shadow-md: 0 10px 28px -8px rgba(15, 23, 42, 0.1);
@@ -223,6 +224,13 @@ body {
   gap: 4px;
 }
 
+.metric-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .metric-label {
   font-size: 0.78rem;
   font-weight: 600;
@@ -350,7 +358,7 @@ body {
 
 .investments-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
   align-items: start;
 }
@@ -862,6 +870,21 @@ select:focus {
 }
 
 /* Stacked Bars & Breakdown */
+.breakdown-date-range {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.breakdown-date-range .input-compact {
+  width: 100%;
+}
+
 .tag-split-block {
   margin-bottom: 16px;
   padding-bottom: 14px;
@@ -901,6 +924,7 @@ select:focus {
 .bar-bonds { background: var(--bonds-color); }
 .bar-etfs { background: var(--etfs-color); }
 .bar-stocks { background: var(--stocks-color); }
+.bar-commodities { background: var(--commodities-color); }
 
 .split-legend {
   display: flex;
@@ -929,6 +953,7 @@ select:focus {
 .dot-bonds { background: var(--bonds-color); }
 .dot-etfs { background: var(--etfs-color); }
 .dot-stocks { background: var(--stocks-color); }
+.dot-commodities { background: var(--commodities-color); }
 
 .category-breakdown {
   display: flex;
@@ -986,7 +1011,7 @@ select:focus {
 /* Fold summary cards */
 .fold-summary-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -1556,7 +1581,8 @@ select:focus {
     grid-template-columns: 1fr;
   }
 
-  .analysis-kpi-grid {
+  .analysis-kpi-grid,
+  .fold-summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 

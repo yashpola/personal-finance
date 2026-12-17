@@ -210,6 +210,8 @@
         fxUpdatedAt: '2026-11-19',
         deductInvestmentsFromBalance: false,
         syncInvestmentsWithBalance: false,
+        expensesCounterResetAt: null,
+        expensesCounterResetDate: null,
         theme: 'system'
       },
       customCategories: [],
@@ -226,6 +228,7 @@
         bonds: [],
         etfs: [],
         stocks: [],
+        commodities: [],
         snapshots: []
       }
     };
@@ -325,6 +328,12 @@
       }
       base.settings.deductInvestmentsFromBalance = Boolean(raw.settings.deductInvestmentsFromBalance);
       base.settings.syncInvestmentsWithBalance = Boolean(raw.settings.syncInvestmentsWithBalance);
+      if (typeof raw.settings.expensesCounterResetAt === 'string' && Number.isFinite(Date.parse(raw.settings.expensesCounterResetAt))) {
+        base.settings.expensesCounterResetAt = raw.settings.expensesCounterResetAt;
+      }
+      if (typeof raw.settings.expensesCounterResetDate === 'string' && raw.settings.expensesCounterResetDate) {
+        base.settings.expensesCounterResetDate = raw.settings.expensesCounterResetDate;
+      }
       if (['light', 'dark', 'system'].includes(raw.settings.theme)) {
         base.settings.theme = raw.settings.theme;
       }
@@ -544,6 +553,32 @@
           });
       }
 
+      if (Array.isArray(raw.investments.commodities)) {
+        base.investments.commodities = raw.investments.commodities
+          .filter((c) => (
+            c &&
+            typeof c === 'object' &&
+            String(c.name || '').trim() &&
+            toPositiveNumber(c.quantity) > 0 &&
+            Number(c.pricePerUnit) >= 0
+          ))
+          .map((c) => {
+            const bp = c.buyPrice !== null && c.buyPrice !== '' && c.buyPrice !== undefined
+              ? Number(c.buyPrice)
+              : null;
+            return {
+              id: typeof c.id === 'string' && c.id ? c.id : createId('cmd'),
+              name: String(c.name).trim().slice(0, 100),
+              unit: String(c.unit || '').trim().slice(0, 16) || 'units',
+              quantity: Math.round(Number(c.quantity) * 1000000) / 1000000,
+              pricePerUnit: roundMoney(c.pricePerUnit),
+              buyPrice: bp !== null && Number.isFinite(bp) && bp >= 0 ? roundMoney(bp) : null,
+              date: typeof c.date === 'string' && c.date ? c.date : todayISO(),
+              note: String(c.note || '').trim().slice(0, 140)
+            };
+          });
+      }
+
       if (Array.isArray(raw.investments.snapshots)) {
         base.investments.snapshots = raw.investments.snapshots
           .filter((snap) => snap && typeof snap === 'object' && typeof snap.date === 'string' && snap.date)
@@ -551,15 +586,17 @@
             const bonds = roundMoney(snap.bonds || 0);
             const etfs = roundMoney(snap.etfs || 0);
             const stocks = roundMoney(snap.stocks || 0);
+            const commodities = roundMoney(snap.commodities || 0);
             const total = snap.total !== undefined && snap.total !== null
               ? roundMoney(snap.total)
-              : roundMoney(bonds + etfs + stocks);
+              : roundMoney(bonds + etfs + stocks + commodities);
             return {
               id: typeof snap.id === 'string' && snap.id ? snap.id : createId('snap'),
               date: snap.date,
               bonds,
               etfs,
               stocks,
+              commodities,
               total,
               note: String(snap.note || '').trim().slice(0, 100)
             };
@@ -596,44 +633,22 @@
     return getStockTotal(stock);
   }
 
-  function computeSummary(state) {
-    const baseBalance = roundMoney(state.balance.baseAmount);
-    const totalIncome = roundMoney(
-      state.balance.incomes.reduce((sum, inc) => sum + roundMoney(inc.amount), 0)
-    );
-    const totalExpenses = roundMoney(
-      state.expenses.reduce((sum, exp) => sum + roundMoney(exp.amount), 0)
-    );
+  function getCommodityTotal(commodity) {
+    if (!commodity) return 0;
+    return roundMoney(Number(commodity.quantity) * Number(commodity.pricePerUnit));
+  }
 
-    const totalBonds = roundMoney(
-      state.investments.bonds.reduce((sum, b) => sum + roundMoney(b.amount), 0)
-    );
-    const totalEtfsCost = roundMoney(
-      state.investments.etfs.reduce((sum, e) => sum + getEtfTotal(e), 0)
-    );
-    const totalEtfs = roundMoney(
-      state.investments.etfs.reduce((sum, e) => sum + getEtfCurrentValue(e), 0)
-    );
-    const totalStocksCost = roundMoney(
-      state.investments.stocks.reduce((sum, s) => sum + getStockCostBasis(s), 0)
-    );
-    const totalStocks = roundMoney(
-      state.investments.stocks.reduce((sum, s) => sum + getStockTotal(s), 0)
-    );
-    const totalInvestments = roundMoney(totalBonds + totalEtfs + totalStocks);
-    const totalInvestmentsCost = roundMoney(totalBonds + totalEtfsCost + totalStocksCost);
+  function getCommodityCostBasis(commodity) {
+    if (!commodity) return 0;
+    if (commodity.buyPrice !== null && commodity.buyPrice !== undefined && Number.isFinite(Number(commodity.buyPrice))) {
+      return roundMoney(Number(commodity.quantity) * Number(commodity.buyPrice));
+    }
+    return getCommodityTotal(commodity);
+  }
 
-    const totalBalanceAdjustments = roundMoney(
-      (state.balance.adjustments || []).reduce((sum, adj) => sum + roundMoney(adj.amount), 0)
-    );
-    const totalInvestmentTransfers = roundMoney(
-      (state.balance.investmentTransfers || []).reduce((sum, tx) => sum + roundMoney(tx.amount), 0)
-    );
-    const deduct = Boolean(state.settings && state.settings.deductInvestmentsFromBalance);
-    const cashBalance = roundMoney(
-      baseBalance + totalIncome - totalExpenses + totalInvestmentTransfers + totalBalanceAdjustments - (deduct ? totalInvestments : 0)
-    );
-    const netWorth = roundMoney(cashBalance + totalInvestments);
+  function computeExpenseBreakdown(state, dateRange) {
+    const startDate = dateRange && dateRange.startDate ? String(dateRange.startDate) : '';
+    const endDate = dateRange && dateRange.endDate ? String(dateRange.endDate) : '';
 
     const allTags = getAllTags(state);
     const allCategories = getAllCategories(state);
@@ -665,8 +680,17 @@
       byTag[t.id] = 0;
     }
 
+    let totalExpenses = 0;
+    let count = 0;
     for (const exp of state.expenses) {
+      const d = String(exp.date || '');
+      if (startDate && d < startDate) continue;
+      if (endDate && d > endDate) continue;
+
       const amt = roundMoney(exp.amount);
+      totalExpenses = roundMoney(totalExpenses + amt);
+      count += 1;
+
       const bucket = byCategory[exp.category];
       if (bucket) {
         bucket.total = roundMoney(bucket.total + amt);
@@ -680,9 +704,83 @@
     }
 
     return {
+      totalExpenses,
+      count,
+      byCategory,
+      byTag
+    };
+  }
+
+  function computeSummary(state) {
+    const baseBalance = roundMoney(state.balance.baseAmount);
+    const totalIncome = roundMoney(
+      state.balance.incomes.reduce((sum, inc) => sum + roundMoney(inc.amount), 0)
+    );
+    const totalExpenses = roundMoney(
+      state.expenses.reduce((sum, exp) => sum + roundMoney(exp.amount), 0)
+    );
+
+    const resetAt = state.settings && state.settings.expensesCounterResetAt;
+    const resetMs = resetAt ? Date.parse(resetAt) : NaN;
+    let displayedExpenses = totalExpenses;
+    let displayedExpensesCount = state.expenses.length;
+    if (Number.isFinite(resetMs)) {
+      const counted = state.expenses.filter((exp) => {
+        const ts = Date.parse(exp.createdAt);
+        return Number.isFinite(ts) && ts > resetMs;
+      });
+      displayedExpenses = roundMoney(
+        counted.reduce((sum, exp) => sum + roundMoney(exp.amount), 0)
+      );
+      displayedExpensesCount = counted.length;
+    }
+
+    const totalBonds = roundMoney(
+      state.investments.bonds.reduce((sum, b) => sum + roundMoney(b.amount), 0)
+    );
+    const totalEtfsCost = roundMoney(
+      state.investments.etfs.reduce((sum, e) => sum + getEtfTotal(e), 0)
+    );
+    const totalEtfs = roundMoney(
+      state.investments.etfs.reduce((sum, e) => sum + getEtfCurrentValue(e), 0)
+    );
+    const totalStocksCost = roundMoney(
+      state.investments.stocks.reduce((sum, s) => sum + getStockCostBasis(s), 0)
+    );
+    const totalStocks = roundMoney(
+      state.investments.stocks.reduce((sum, s) => sum + getStockTotal(s), 0)
+    );
+    const totalCommoditiesCost = roundMoney(
+      (state.investments.commodities || []).reduce((sum, c) => sum + getCommodityCostBasis(c), 0)
+    );
+    const totalCommodities = roundMoney(
+      (state.investments.commodities || []).reduce((sum, c) => sum + getCommodityTotal(c), 0)
+    );
+    const totalInvestments = roundMoney(totalBonds + totalEtfs + totalStocks + totalCommodities);
+    const totalInvestmentsCost = roundMoney(totalBonds + totalEtfsCost + totalStocksCost + totalCommoditiesCost);
+
+    const totalBalanceAdjustments = roundMoney(
+      (state.balance.adjustments || []).reduce((sum, adj) => sum + roundMoney(adj.amount), 0)
+    );
+    const totalInvestmentTransfers = roundMoney(
+      (state.balance.investmentTransfers || []).reduce((sum, tx) => sum + roundMoney(tx.amount), 0)
+    );
+    const deduct = Boolean(state.settings && state.settings.deductInvestmentsFromBalance);
+    const cashBalance = roundMoney(
+      baseBalance + totalIncome - totalExpenses + totalInvestmentTransfers + totalBalanceAdjustments - (deduct ? totalInvestments : 0)
+    );
+    const netWorth = roundMoney(cashBalance + totalInvestments);
+
+    const breakdown = computeExpenseBreakdown(state);
+    const { byCategory, byTag } = breakdown;
+
+    return {
       baseBalance,
       totalIncome,
       totalExpenses,
+      displayedExpenses,
+      displayedExpensesCount,
+      expensesCounterResetDate: (state.settings && state.settings.expensesCounterResetDate) || null,
       totalBalanceAdjustments,
       totalInvestmentTransfers,
       cashBalance,
@@ -691,6 +789,8 @@
       totalEtfsCost,
       totalStocks,
       totalStocksCost,
+      totalCommodities,
+      totalCommoditiesCost,
       totalInvestments,
       totalInvestmentsCost,
       netWorth,
@@ -850,6 +950,11 @@
       ? Math.round((stocksGain / summary.totalStocksCost) * 1000) / 10
       : 0;
 
+    const commoditiesGain = roundMoney(summary.totalCommodities - summary.totalCommoditiesCost);
+    const commoditiesGainPct = summary.totalCommoditiesCost > 0
+      ? Math.round((commoditiesGain / summary.totalCommoditiesCost) * 1000) / 10
+      : 0;
+
     const totalUnrealizedGain = roundMoney(summary.totalInvestments - summary.totalInvestmentsCost);
     const totalUnrealizedGainPct = summary.totalInvestmentsCost > 0
       ? Math.round((totalUnrealizedGain / summary.totalInvestmentsCost) * 1000) / 10
@@ -892,6 +997,8 @@
         etfsGainPct,
         stocksGain,
         stocksGainPct,
+        commoditiesGain,
+        commoditiesGainPct,
         totalUnrealizedGain,
         totalUnrealizedGainPct,
         snapshots,
@@ -1033,6 +1140,42 @@
     };
   }
 
+  function nextExpenseTimestamp(state) {
+    const resetAt = state && state.settings && state.settings.expensesCounterResetAt;
+    const resetMs = resetAt ? Date.parse(resetAt) : NaN;
+    const now = Date.now();
+    const ts = Number.isFinite(resetMs) ? Math.max(now, resetMs + 1) : now;
+    return new Date(ts).toISOString();
+  }
+
+  function resetExpensesCounter(state) {
+    let maxTs = 0;
+    for (const exp of state.expenses || []) {
+      const ts = Date.parse(exp.createdAt);
+      if (Number.isFinite(ts) && ts > maxTs) maxTs = ts;
+    }
+    const resetMs = Math.max(Date.now(), maxTs > 0 ? maxTs + 1 : 0);
+    return {
+      ...state,
+      settings: {
+        ...state.settings,
+        expensesCounterResetAt: new Date(resetMs).toISOString(),
+        expensesCounterResetDate: todayISO()
+      }
+    };
+  }
+
+  function clearExpensesCounterReset(state) {
+    return {
+      ...state,
+      settings: {
+        ...state.settings,
+        expensesCounterResetAt: null,
+        expensesCounterResetDate: null
+      }
+    };
+  }
+
   function addExpense(state, input) {
     const amount = roundMoney(input.amount);
     if (amount <= 0) throw new Error('Expense amount must be greater than zero.');
@@ -1051,7 +1194,7 @@
       tag: input.tag,
       date: input.date || todayISO(),
       note: String(input.note || '').trim().slice(0, 140),
-      createdAt: new Date().toISOString()
+      createdAt: nextExpenseTimestamp(state)
     };
 
     return {
@@ -1105,7 +1248,7 @@
       tag: existing.tag,
       date: date || todayISO(),
       note: existing.note || '',
-      createdAt: new Date().toISOString()
+      createdAt: nextExpenseTimestamp(state)
     };
     return {
       ...state,
@@ -1617,6 +1760,139 @@
     return nextState;
   }
 
+  function addCommodity(state, input) {
+    const name = String(input.name || '').trim().slice(0, 100);
+    const unit = String(input.unit || '').trim().slice(0, 16) || 'units';
+    const quantity = Number(input.quantity);
+    const pricePerUnit = Number(input.pricePerUnit);
+    const buyPrice = input.buyPrice !== undefined && input.buyPrice !== '' && input.buyPrice !== null
+      ? Number(input.buyPrice)
+      : null;
+
+    if (!name) throw new Error('Commodity name is required.');
+    if (!Number.isFinite(quantity) || quantity <= 0) throw new Error('Quantity must be greater than zero.');
+    if (!Number.isFinite(pricePerUnit) || pricePerUnit < 0) throw new Error('Price per unit must be zero or positive.');
+    if (buyPrice !== null && (!Number.isFinite(buyPrice) || buyPrice < 0)) {
+      throw new Error('Average buy price must be zero or positive.');
+    }
+
+    const commodity = {
+      id: createId('cmd'),
+      name,
+      unit,
+      quantity: Math.round(quantity * 1000000) / 1000000,
+      pricePerUnit: roundMoney(pricePerUnit),
+      buyPrice: buyPrice !== null ? roundMoney(buyPrice) : null,
+      date: input.date || todayISO(),
+      note: String(input.note || '').trim().slice(0, 140)
+    };
+
+    let nextState = {
+      ...state,
+      investments: {
+        ...state.investments,
+        commodities: [commodity, ...(state.investments.commodities || [])]
+      }
+    };
+
+    if (input.adjustBalance) {
+      const unitCost = commodity.buyPrice !== null ? commodity.buyPrice : commodity.pricePerUnit;
+      const cost = roundMoney(commodity.quantity * unitCost);
+      if (cost > 0) {
+        nextState = recordInvestmentTransfer(
+          nextState,
+          `Bought ${commodity.quantity} ${commodity.unit} ${commodity.name}`,
+          -cost,
+          commodity.date
+        );
+      }
+    }
+
+    return nextState;
+  }
+
+  function updateCommodity(state, id, updates) {
+    const list = state.investments.commodities || [];
+    const idx = list.findIndex((c) => c.id === id);
+    if (idx === -1) throw new Error('Commodity holding not found.');
+    const existing = list[idx];
+
+    let nextBuyPrice = existing.buyPrice;
+    if (updates.buyPrice !== undefined) {
+      nextBuyPrice = updates.buyPrice === '' || updates.buyPrice === null ? null : roundMoney(updates.buyPrice);
+    }
+
+    const next = {
+      ...existing,
+      name: updates.name !== undefined ? String(updates.name).trim().slice(0, 100) : existing.name,
+      unit: updates.unit !== undefined ? (String(updates.unit).trim().slice(0, 16) || 'units') : existing.unit,
+      quantity: updates.quantity !== undefined ? Math.round(Number(updates.quantity) * 1000000) / 1000000 : existing.quantity,
+      pricePerUnit: updates.pricePerUnit !== undefined ? roundMoney(updates.pricePerUnit) : existing.pricePerUnit,
+      buyPrice: nextBuyPrice,
+      date: updates.date !== undefined ? updates.date : existing.date,
+      note: updates.note !== undefined ? String(updates.note).trim().slice(0, 140) : existing.note
+    };
+    if (!next.name) throw new Error('Commodity name is required.');
+    if (!Number.isFinite(next.quantity) || next.quantity <= 0) throw new Error('Quantity must be greater than zero.');
+    if (!Number.isFinite(next.pricePerUnit) || next.pricePerUnit < 0) throw new Error('Price per unit must be zero or positive.');
+
+    const commodities = list.slice();
+    commodities[idx] = next;
+    let nextState = {
+      ...state,
+      investments: {
+        ...state.investments,
+        commodities
+      }
+    };
+
+    const deltaQty = Math.round((next.quantity - existing.quantity) * 1000000) / 1000000;
+    if (updates.adjustBalance && deltaQty !== 0) {
+      const tradePrice = updates.tradePrice !== undefined && updates.tradePrice !== '' && updates.tradePrice !== null
+        ? Number(updates.tradePrice)
+        : next.pricePerUnit;
+      const cashDelta = roundMoney(-deltaQty * tradePrice);
+      if (cashDelta !== 0) {
+        const verb = deltaQty > 0 ? 'Bought' : 'Sold';
+        const qty = Math.abs(deltaQty);
+        nextState = recordInvestmentTransfer(
+          nextState,
+          `${verb} ${qty} ${next.unit} ${next.name}`,
+          cashDelta,
+          todayISO()
+        );
+      }
+    }
+
+    return nextState;
+  }
+
+  function deleteCommodity(state, id) {
+    return {
+      ...state,
+      investments: {
+        ...state.investments,
+        commodities: (state.investments.commodities || []).filter((c) => c.id !== id)
+      }
+    };
+  }
+
+  function sellCommodity(state, id, adjustBalance) {
+    const commodity = (state.investments.commodities || []).find((c) => c.id === id);
+    if (!commodity) return state;
+    const proceeds = getCommodityTotal(commodity);
+    let nextState = deleteCommodity(state, id);
+    if (adjustBalance && proceeds > 0) {
+      nextState = recordInvestmentTransfer(
+        nextState,
+        `Sold ${commodity.quantity} ${commodity.unit} ${commodity.name}`,
+        proceeds,
+        todayISO()
+      );
+    }
+    return nextState;
+  }
+
   function addInvestmentSnapshot(state, input) {
     const summary = computeSummary(state);
     const date = (input && input.date) || todayISO();
@@ -1624,7 +1900,8 @@
     const bonds = input && input.bonds !== undefined ? roundMoney(input.bonds) : summary.totalBonds;
     const etfs = input && input.etfs !== undefined ? roundMoney(input.etfs) : summary.totalEtfs;
     const stocks = input && input.stocks !== undefined ? roundMoney(input.stocks) : summary.totalStocks;
-    const total = hasCustomTotal ? roundMoney(input.total) : roundMoney(bonds + etfs + stocks);
+    const commodities = input && input.commodities !== undefined ? roundMoney(input.commodities) : summary.totalCommodities;
+    const total = hasCustomTotal ? roundMoney(input.total) : roundMoney(bonds + etfs + stocks + commodities);
     if (!Number.isFinite(total) || total < 0) {
       throw new Error('Snapshot total must be zero or positive.');
     }
@@ -1636,6 +1913,7 @@
       bonds: hasCustomTotal ? 0 : bonds,
       etfs: hasCustomTotal ? 0 : etfs,
       stocks: hasCustomTotal ? 0 : stocks,
+      commodities: hasCustomTotal ? 0 : commodities,
       total,
       note: String((input && input.note) || '').trim().slice(0, 100)
     };
@@ -1740,11 +2018,14 @@
           { id: createId('stk'), company: 'DBS Group Holdings', ticker: 'D05', shares: 120, pricePerShare: 41.5, buyPrice: 36.2, date: prevDate(3), note: 'Dividend core' },
           { id: createId('stk'), company: 'Apple Inc.', ticker: 'AAPL', shares: 15, pricePerShare: 298.0, buyPrice: 255.0, date: prevDate(2), note: 'US tech hold' }
         ],
+        commodities: [
+          { id: createId('cmd'), name: 'Gold Bullion', unit: 'oz', quantity: 1.5, pricePerUnit: 3520, buyPrice: 3180, date: prevDate(2), note: 'Inflation hedge' }
+        ],
         snapshots: [
-          { id: createId('snap'), date: prevDate(3), bonds: 8000, etfs: 4200, stocks: 6100, total: 18300, note: 'Q3 baseline' },
-          { id: createId('snap'), date: prevDate(2), bonds: 10000, etfs: 5700, stocks: 7200, total: 22900, note: 'Added T-Bills & AAPL' },
-          { id: createId('snap'), date: prevDate(1), bonds: 12000, etfs: 7500, stocks: 8400, total: 27900, note: 'Added ES3' },
-          { id: createId('snap'), date: today, bonds: 12000, etfs: 9400, stocks: 9450, total: 30850, note: 'Current portfolio' }
+          { id: createId('snap'), date: prevDate(3), bonds: 8000, etfs: 4200, stocks: 6100, commodities: 0, total: 18300, note: 'Q3 baseline' },
+          { id: createId('snap'), date: prevDate(2), bonds: 10000, etfs: 5700, stocks: 7200, commodities: 4770, total: 27670, note: 'Added T-Bills, AAPL & Gold' },
+          { id: createId('snap'), date: prevDate(1), bonds: 12000, etfs: 7500, stocks: 8400, commodities: 5040, total: 32940, note: 'Added ES3' },
+          { id: createId('snap'), date: today, bonds: 12000, etfs: 9400, stocks: 9450, commodities: 5280, total: 36130, note: 'Current portfolio' }
         ]
       }
     });
@@ -1823,12 +2104,17 @@
     getEtfCurrentValue,
     getStockTotal,
     getStockCostBasis,
+    getCommodityTotal,
+    getCommodityCostBasis,
+    computeExpenseBreakdown,
     computeSummary,
     computeAnalysis,
     addExpense,
     updateExpense,
     deleteExpense,
     repeatExpense,
+    resetExpensesCounter,
+    clearExpensesCounterReset,
     addBalanceAdjustment,
     deleteBalanceAdjustment,
     setBaseBalance,
@@ -1850,6 +2136,10 @@
     updateStock,
     deleteStock,
     sellStock,
+    addCommodity,
+    updateCommodity,
+    deleteCommodity,
+    sellCommodity,
     addInvestmentSnapshot,
     deleteInvestmentSnapshot,
     loadFromStorage,
