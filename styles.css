@@ -1150,8 +1150,47 @@ select:focus {
 
 .etf-fund-inputs {
   display: grid;
-  grid-template-columns: 88px 1fr 96px auto;
+  grid-template-columns: 98px 104px 1fr auto;
   gap: 6px;
+}
+
+.etf-topups-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.etf-topups-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.etf-topups-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+.etf-topup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: var(--surface);
 }
 
 .etf-fund-inputs input,
@@ -1601,6 +1640,7 @@ select:focus {
   }
 
   .etf-add-fund-form,
+  .etf-fund-inputs,
   .month-bar-row,
   .sub-bar-row {
     grid-template-columns: 1fr;

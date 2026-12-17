@@ -1047,8 +1047,15 @@
       }
       left.appendChild(titleLine);
 
-      const metaStr = `${etf.funds.length} ${etf.funds.length === 1 ? 'fund' : 'funds'} • Invested ${formatMoney(cost)}`;
-      left.appendChild(el('div', 'item-meta tabular-nums', metaStr));
+      const topUps = etf.topUps || [];
+      const metaParts = [
+        `${etf.funds.length} ${etf.funds.length === 1 ? 'fund' : 'funds'}`
+      ];
+      if (topUps.length > 0) {
+        metaParts.push(`${topUps.length} ${topUps.length === 1 ? 'top-up' : 'top-ups'}`);
+      }
+      metaParts.push(`Invested ${formatMoney(cost)}`);
+      left.appendChild(el('div', 'item-meta tabular-nums', metaParts.join(' • ')));
 
       const right = el('div', 'item-right');
       right.appendChild(el('span', 'item-amount tabular-nums', formatMoney(currentVal)));
@@ -1100,9 +1107,9 @@
       card.appendChild(valRow);
 
       const fundsWrap = el('div', 'etf-funds-list');
-      if (etf.funds.length === 0) {
-        fundsWrap.appendChild(el('div', 'muted', 'No funds logged in this ETF yet. Add funds below.'));
-      } else {
+      if (etf.funds.length === 0 && topUps.length === 0) {
+        fundsWrap.appendChild(el('div', 'muted', 'No funds or top-ups logged yet. Top up or add a fund below.'));
+      } else if (etf.funds.length > 0) {
         for (const fund of etf.funds) {
           const fRow = el('div', 'etf-fund-row');
           const fInfo = el('span', '', `${fund.label} (${fund.date})`);
@@ -1121,25 +1128,57 @@
           fundsWrap.appendChild(fRow);
         }
       }
-      card.appendChild(fundsWrap);
+      if (etf.funds.length > 0 || topUps.length === 0) {
+        card.appendChild(fundsWrap);
+      }
+
+      if (topUps.length > 0) {
+        const topUpsTotal = Store.getEtfTopUpsTotal(etf);
+        const topUpsBox = el('div', 'etf-topups-section');
+        const topUpsHeader = el('div', 'etf-topups-header');
+        topUpsHeader.appendChild(el('span', '', 'Top-Up Log'));
+        topUpsHeader.appendChild(
+          el('span', 'tabular-nums', `+${formatMoney(topUpsTotal)} • ${topUps.length}`)
+        );
+        topUpsBox.appendChild(topUpsHeader);
+
+        const topUpsList = el('div', 'etf-topups-list');
+        for (const entry of topUps) {
+          const tRow = el('div', 'etf-topup-row');
+          const labelText = entry.note ? `${entry.date} • ${entry.note}` : entry.date;
+          tRow.appendChild(el('span', 'muted tabular-nums', labelText));
+
+          const tRight = el('span', 'item-right');
+          tRight.appendChild(el('strong', 'gain-positive tabular-nums', `+${formatMoney(entry.amount)}`));
+          const delTopUpBtn = el('button', 'btn btn-ghost btn-xs', '✕');
+          delTopUpBtn.type = 'button';
+          delTopUpBtn.setAttribute('aria-label', `Remove top-up on ${entry.date}`);
+          delTopUpBtn.addEventListener('click', () => {
+            state = Store.deleteEtfTopUp(state, etf.id, entry.id);
+            persistAndRender();
+          });
+          tRight.appendChild(delTopUpBtn);
+          tRow.appendChild(tRight);
+          topUpsList.appendChild(tRow);
+        }
+        topUpsBox.appendChild(topUpsList);
+        card.appendChild(topUpsBox);
+      }
 
       const addFundForm = el('form', 'etf-add-fund-form');
       const inputsRow = el('div', 'etf-fund-inputs');
 
       const modeSelect = el('select');
       modeSelect.setAttribute('aria-label', `Action for ${etf.name}`);
-      const optBuy = el('option', '', 'Invest');
+      const optTopUp = el('option', '', 'Top-Up');
+      optTopUp.value = 'topup';
+      const optBuy = el('option', '', 'Add Fund');
       optBuy.value = 'invest';
       const optSell = el('option', '', 'Withdraw');
       optSell.value = 'withdraw';
+      modeSelect.appendChild(optTopUp);
       modeSelect.appendChild(optBuy);
       modeSelect.appendChild(optSell);
-
-      const labelInput = el('input');
-      labelInput.type = 'text';
-      labelInput.placeholder = 'Fund / tranche label';
-      labelInput.required = true;
-      labelInput.setAttribute('aria-label', `Fund label for ${etf.name}`);
 
       const amtInput = el('input');
       amtInput.type = 'number';
@@ -1147,28 +1186,50 @@
       amtInput.min = '0.01';
       amtInput.placeholder = 'Amount';
       amtInput.required = true;
-      amtInput.setAttribute('aria-label', `Fund amount for ${etf.name}`);
+      amtInput.setAttribute('aria-label', `Amount for ${etf.name}`);
 
-      const addBtn = el('button', 'btn btn-secondary btn-xs', 'Apply');
+      const labelInput = el('input');
+      labelInput.type = 'text';
+      labelInput.placeholder = 'Note (optional)';
+      labelInput.required = false;
+      labelInput.setAttribute('aria-label', `Note or fund label for ${etf.name}`);
+
+      const addBtn = el('button', 'btn btn-secondary btn-xs', 'Top-Up');
       addBtn.type = 'submit';
 
       inputsRow.appendChild(modeSelect);
-      inputsRow.appendChild(labelInput);
       inputsRow.appendChild(amtInput);
+      inputsRow.appendChild(labelInput);
       inputsRow.appendChild(addBtn);
 
       const adjustLabel = el('label', 'checkbox-row checkbox-compact');
       const adjustCheck = el('input');
       adjustCheck.type = 'checkbox';
-      adjustCheck.checked = Boolean(state.settings.syncInvestmentsWithBalance);
+      adjustCheck.checked = true;
       const adjustSpan = el('span', '', 'Subtract from Main Balance');
       adjustLabel.appendChild(adjustCheck);
       adjustLabel.appendChild(adjustSpan);
 
       modeSelect.addEventListener('change', () => {
-        adjustSpan.textContent = modeSelect.value === 'withdraw'
-          ? 'Add withdrawal back to Main Balance'
-          : 'Subtract from Main Balance';
+        if (modeSelect.value === 'topup') {
+          labelInput.placeholder = 'Note (optional)';
+          labelInput.required = false;
+          addBtn.textContent = 'Top-Up';
+          adjustSpan.textContent = 'Subtract from Main Balance';
+          adjustCheck.checked = true;
+        } else if (modeSelect.value === 'withdraw') {
+          labelInput.placeholder = 'Note (optional)';
+          labelInput.required = false;
+          addBtn.textContent = 'Withdraw';
+          adjustSpan.textContent = 'Add withdrawal back to Main Balance';
+          adjustCheck.checked = Boolean(state.settings.syncInvestmentsWithBalance);
+        } else {
+          labelInput.placeholder = 'Fund / tranche label';
+          labelInput.required = true;
+          addBtn.textContent = 'Add Fund';
+          adjustSpan.textContent = 'Subtract from Main Balance';
+          adjustCheck.checked = Boolean(state.settings.syncInvestmentsWithBalance);
+        }
       });
 
       addFundForm.appendChild(inputsRow);
@@ -1177,7 +1238,14 @@
       addFundForm.addEventListener('submit', (e) => {
         e.preventDefault();
         const baseAmt = toBaseAmount(amtInput.value);
-        if (modeSelect.value === 'withdraw') {
+        if (modeSelect.value === 'topup') {
+          state = Store.topUpEtf(state, etf.id, {
+            amount: baseAmt,
+            date: Store.todayISO(),
+            note: labelInput.value,
+            adjustBalance: adjustCheck.checked
+          });
+        } else if (modeSelect.value === 'withdraw') {
           state = Store.withdrawEtf(state, etf.id, {
             label: labelInput.value,
             amount: baseAmt,

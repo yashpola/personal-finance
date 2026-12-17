@@ -514,6 +514,16 @@
                     date: typeof f.date === 'string' && f.date ? f.date : todayISO()
                   }))
               : [];
+            const topUps = Array.isArray(e.topUps)
+              ? e.topUps
+                  .filter((t) => t && typeof t === 'object' && toPositiveNumber(t.amount) > 0)
+                  .map((t) => ({
+                    id: typeof t.id === 'string' && t.id ? t.id : createId('topup'),
+                    amount: roundMoney(t.amount),
+                    date: typeof t.date === 'string' && t.date ? t.date : todayISO(),
+                    note: String(t.note || '').trim().slice(0, 100)
+                  }))
+              : [];
             const curVal = e.currentValue !== null && e.currentValue !== '' && e.currentValue !== undefined
               ? Number(e.currentValue)
               : null;
@@ -522,7 +532,8 @@
               name: String(e.name).trim().slice(0, 100),
               ticker: String(e.ticker || '').trim().toUpperCase().slice(0, 16),
               currentValue: curVal !== null && Number.isFinite(curVal) && curVal >= 0 ? roundMoney(curVal) : null,
-              funds
+              funds,
+              topUps
             };
           });
       }
@@ -607,9 +618,18 @@
     return base;
   }
 
+  function getEtfTopUpsTotal(etf) {
+    if (!etf || !Array.isArray(etf.topUps)) return 0;
+    return roundMoney(etf.topUps.reduce((sum, t) => sum + roundMoney(t.amount), 0));
+  }
+
   function getEtfTotal(etf) {
-    if (!etf || !Array.isArray(etf.funds)) return 0;
-    return roundMoney(etf.funds.reduce((sum, f) => sum + roundMoney(f.amount), 0));
+    if (!etf) return 0;
+    const fundsTotal = Array.isArray(etf.funds)
+      ? etf.funds.reduce((sum, f) => sum + roundMoney(f.amount), 0)
+      : 0;
+    const topUpsTotal = getEtfTopUpsTotal(etf);
+    return roundMoney(fundsTotal + topUpsTotal);
   }
 
   function getEtfCurrentValue(etf) {
@@ -1452,7 +1472,8 @@
       name,
       ticker,
       currentValue: curVal !== null ? roundMoney(curVal) : null,
-      funds
+      funds,
+      topUps: []
     };
 
     let nextState = {
@@ -1531,6 +1552,65 @@
     return nextState;
   }
 
+  function topUpEtf(state, etfId, input) {
+    const idx = state.investments.etfs.findIndex((e) => e.id === etfId);
+    if (idx === -1) throw new Error('ETF not found.');
+    const amount = roundMoney(input.amount);
+    if (amount <= 0) throw new Error('Top-up amount must be greater than zero.');
+    const note = String(input.note || '').trim().slice(0, 100);
+
+    const topUp = {
+      id: createId('topup'),
+      amount,
+      date: input.date || todayISO(),
+      note
+    };
+
+    const existing = state.investments.etfs[idx];
+    const etfs = state.investments.etfs.slice();
+    etfs[idx] = {
+      ...existing,
+      currentValue: existing.currentValue !== null && existing.currentValue !== undefined
+        ? roundMoney(existing.currentValue + amount)
+        : null,
+      topUps: [topUp, ...(existing.topUps || [])]
+    };
+
+    let nextState = {
+      ...state,
+      investments: {
+        ...state.investments,
+        etfs
+      }
+    };
+    if (input.adjustBalance) {
+      nextState = recordInvestmentTransfer(
+        nextState,
+        `Topped up ETF: ${existing.ticker || existing.name}${note ? ` (${note})` : ''}`,
+        -amount,
+        topUp.date
+      );
+    }
+    return nextState;
+  }
+
+  function deleteEtfTopUp(state, etfId, topUpId) {
+    const idx = state.investments.etfs.findIndex((e) => e.id === etfId);
+    if (idx === -1) return state;
+    const etfs = state.investments.etfs.slice();
+    etfs[idx] = {
+      ...etfs[idx],
+      topUps: (etfs[idx].topUps || []).filter((t) => t.id !== topUpId)
+    };
+    return {
+      ...state,
+      investments: {
+        ...state.investments,
+        etfs
+      }
+    };
+  }
+
   function withdrawEtf(state, etfId, input) {
     const idx = state.investments.etfs.findIndex((e) => e.id === etfId);
     if (idx === -1) throw new Error('ETF not found.');
@@ -1538,12 +1618,19 @@
     const amount = roundMoney(input.amount);
     if (amount <= 0) throw new Error('Withdrawal amount must be greater than zero.');
 
-    const currentVal = getEtfCurrentValue(existing);
-    if (amount > currentVal && getEtfTotal(existing) > 0) {
-      // Allow selling up to current market value, or reduce cost proportionally/newest-first
+    let remaining = amount;
+    const nextTopUps = [];
+    for (const t of (existing.topUps || [])) {
+      if (remaining <= 0) {
+        nextTopUps.push(t);
+      } else if (t.amount > remaining) {
+        nextTopUps.push({ ...t, amount: roundMoney(t.amount - remaining) });
+        remaining = 0;
+      } else {
+        remaining = roundMoney(remaining - t.amount);
+      }
     }
 
-    let remaining = amount;
     const nextFunds = [];
     for (const f of existing.funds) {
       if (remaining <= 0) {
@@ -1564,7 +1651,8 @@
     etfs[idx] = {
       ...existing,
       currentValue: nextCurrentVal,
-      funds: nextFunds
+      funds: nextFunds,
+      topUps: nextTopUps
     };
 
     let nextState = {
@@ -2100,6 +2188,7 @@
     deleteCustomSubcategory,
     addCustomTag,
     deleteCustomTag,
+    getEtfTopUpsTotal,
     getEtfTotal,
     getEtfCurrentValue,
     getStockTotal,
@@ -2128,6 +2217,8 @@
     addEtf,
     setEtfCurrentValue,
     addEtfFund,
+    topUpEtf,
+    deleteEtfTopUp,
     withdrawEtf,
     deleteEtfFund,
     deleteEtf,

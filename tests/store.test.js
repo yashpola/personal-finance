@@ -672,6 +672,69 @@ test('supports commodities investments with gain/loss, balance sync, and snapsho
   assert.equal(summary.cashBalance, 11200);
 });
 
+test('supports ETF top-ups without tranche labels, top-up log, balance subtraction, and withdrawals', () => {
+  let state = Store.createEmptyState();
+  state = Store.setBaseBalance(state, 5000);
+
+  // Initial ETF investment without subtracting from balance (existing frozen holding)
+  state = Store.addEtf(state, {
+    name: 'Vanguard S&P 500',
+    ticker: 'VOO',
+    fundLabel: 'Initial Investment',
+    initialAmount: 2000,
+    currentValue: 2200
+  });
+  const etfId = state.investments.etfs[0].id;
+
+  // Top up without any label and subtract from Main Balance
+  state = Store.topUpEtf(state, etfId, {
+    amount: 500,
+    date: '2026-12-17',
+    adjustBalance: true
+  });
+
+  let summary = Store.computeSummary(state);
+  let etf = state.investments.etfs[0];
+  assert.equal(etf.funds.length, 1);
+  assert.equal(etf.topUps.length, 1);
+  assert.equal(Store.getEtfTopUpsTotal(etf), 500);
+  assert.equal(Store.getEtfTotal(etf), 2500);
+  assert.equal(Store.getEtfCurrentValue(etf), 2700);
+  assert.equal(summary.totalEtfs, 2700);
+  assert.equal(summary.totalEtfsCost, 2500);
+  assert.equal(summary.cashBalance, 4500);
+
+  // Second top-up with optional note
+  state = Store.topUpEtf(state, etfId, {
+    amount: 300,
+    date: '2026-12-18',
+    note: 'Bonus DCA',
+    adjustBalance: true
+  });
+  summary = Store.computeSummary(state);
+  assert.equal(state.investments.etfs[0].topUps.length, 2);
+  assert.equal(summary.totalEtfsCost, 2800);
+  assert.equal(summary.totalEtfs, 3000);
+  assert.equal(summary.cashBalance, 4200);
+
+  // Partial withdrawal draws down top-ups first and credits Main Balance
+  state = Store.withdrawEtf(state, etfId, {
+    amount: 400,
+    adjustBalance: true
+  });
+  summary = Store.computeSummary(state);
+  assert.equal(Store.getEtfTopUpsTotal(state.investments.etfs[0]), 400);
+  assert.equal(summary.totalEtfsCost, 2400);
+  assert.equal(summary.totalEtfs, 2600);
+  assert.equal(summary.cashBalance, 4600);
+
+  // Delete remaining top-up entry cleanly
+  const topUpId = state.investments.etfs[0].topUps[0].id;
+  state = Store.deleteEtfTopUp(state, etfId, topUpId);
+  assert.equal(state.investments.etfs[0].topUps.length, 0);
+  assert.equal(Store.getEtfTotal(state.investments.etfs[0]), 2000);
+});
+
 let passed = 0;
 for (const t of tests) {
   try {
