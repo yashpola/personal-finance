@@ -384,6 +384,60 @@ body {
   border-bottom: 1px solid var(--border);
 }
 
+.fold-add-drawer {
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  overflow: hidden;
+}
+
+.fold-add-toggle {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 140ms ease;
+}
+
+.fold-add-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.fold-add-toggle:hover {
+  background: var(--accent-soft);
+}
+
+.drawer-chevron {
+  width: 8px;
+  height: 8px;
+  border-right: 1.75px solid currentColor;
+  border-bottom: 1.75px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 160ms ease;
+  margin-top: -3px;
+}
+
+.fold-add-drawer[open] .drawer-chevron {
+  transform: rotate(225deg);
+  margin-top: 3px;
+}
+
+.fold-add-drawer .compact-form {
+  padding: 12px;
+  margin-bottom: 0;
+  border-bottom: none;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
 .form-row-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

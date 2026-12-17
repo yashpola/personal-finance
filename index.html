@@ -468,37 +468,43 @@
               <span id="bonds-badge-total" class="pill-badge tabular-nums">S$0.00</span>
             </div>
 
-            <form id="bond-form" class="stack-form compact-form">
-              <div class="form-row-2">
-                <div class="field">
-                  <label for="bond-name">Bond Name / Issuer</label>
-                  <input id="bond-name" name="name" type="text" placeholder="e.g. Singapore Savings Bond" required>
+            <details id="bond-add-drawer" class="fold-add-drawer">
+              <summary class="fold-add-toggle">
+                <span>+ Add Bond</span>
+                <span class="drawer-chevron" aria-hidden="true"></span>
+              </summary>
+              <form id="bond-form" class="stack-form compact-form">
+                <div class="form-row-2">
+                  <div class="field">
+                    <label for="bond-name">Bond Name / Issuer</label>
+                    <input id="bond-name" name="name" type="text" placeholder="e.g. Singapore Savings Bond" required>
+                  </div>
+                  <div class="field">
+                    <label for="bond-amount">Amount Invested</label>
+                    <input id="bond-amount" name="amount" type="number" step="0.01" min="0.01" placeholder="0.00" required>
+                  </div>
+                </div>
+                <div class="form-row-2">
+                  <div class="field">
+                    <label for="bond-yield">Yield % <span class="optional">(opt.)</span></label>
+                    <input id="bond-yield" name="yieldRate" type="number" step="0.01" min="0" placeholder="3.25">
+                  </div>
+                  <div class="field">
+                    <label for="bond-maturity">Maturity <span class="optional">(opt.)</span></label>
+                    <input id="bond-maturity" name="maturityDate" type="date">
+                  </div>
                 </div>
                 <div class="field">
-                  <label for="bond-amount">Amount Invested</label>
-                  <input id="bond-amount" name="amount" type="number" step="0.01" min="0.01" placeholder="0.00" required>
+                  <label for="bond-note">Note <span class="optional">(optional)</span></label>
+                  <input id="bond-note" name="note" type="text" maxlength="140" placeholder="Coupon or account details">
                 </div>
-              </div>
-              <div class="form-row-2">
-                <div class="field">
-                  <label for="bond-yield">Yield % <span class="optional">(opt.)</span></label>
-                  <input id="bond-yield" name="yieldRate" type="number" step="0.01" min="0" placeholder="3.25">
-                </div>
-                <div class="field">
-                  <label for="bond-maturity">Maturity <span class="optional">(opt.)</span></label>
-                  <input id="bond-maturity" name="maturityDate" type="date">
-                </div>
-              </div>
-              <div class="field">
-                <label for="bond-note">Note <span class="optional">(optional)</span></label>
-                <input id="bond-note" name="note" type="text" maxlength="140" placeholder="Coupon or account details">
-              </div>
-              <label class="checkbox-row">
-                <input id="bond-adjust-balance" type="checkbox">
-                <span>Subtract from Main Balance</span>
-              </label>
-              <button type="submit" class="btn btn-primary btn-block">Add Bond</button>
-            </form>
+                <label class="checkbox-row">
+                  <input id="bond-adjust-balance" type="checkbox">
+                  <span>Subtract from Main Balance</span>
+                </label>
+                <button type="submit" class="btn btn-primary btn-block">Add Bond</button>
+              </form>
+            </details>
 
             <div id="bonds-list" class="item-list"></div>
           </article>
@@ -513,33 +519,39 @@
               <span id="etfs-badge-total" class="pill-badge tabular-nums">S$0.00</span>
             </div>
 
-            <form id="etf-form" class="stack-form compact-form">
-              <div class="form-row-2">
-                <div class="field">
-                  <label for="etf-name">ETF Name</label>
-                  <input id="etf-name" name="name" type="text" placeholder="e.g. Vanguard S&amp;P 500" required>
+            <details id="etf-add-drawer" class="fold-add-drawer">
+              <summary class="fold-add-toggle">
+                <span>+ Add ETF</span>
+                <span class="drawer-chevron" aria-hidden="true"></span>
+              </summary>
+              <form id="etf-form" class="stack-form compact-form">
+                <div class="form-row-2">
+                  <div class="field">
+                    <label for="etf-name">ETF Name</label>
+                    <input id="etf-name" name="name" type="text" placeholder="e.g. Vanguard S&amp;P 500" required>
+                  </div>
+                  <div class="field">
+                    <label for="etf-ticker">Ticker <span class="optional">(opt.)</span></label>
+                    <input id="etf-ticker" name="ticker" type="text" maxlength="16" placeholder="VOO">
+                  </div>
                 </div>
-                <div class="field">
-                  <label for="etf-ticker">Ticker <span class="optional">(opt.)</span></label>
-                  <input id="etf-ticker" name="ticker" type="text" maxlength="16" placeholder="VOO">
+                <div class="form-row-2">
+                  <div class="field">
+                    <label for="etf-fund-label">Initial Fund / Tranche</label>
+                    <input id="etf-fund-label" name="fundLabel" type="text" placeholder="e.g. Core Index Fund">
+                  </div>
+                  <div class="field">
+                    <label for="etf-initial-amount">Initial Amount <span class="optional">(opt.)</span></label>
+                    <input id="etf-initial-amount" name="initialAmount" type="number" step="0.01" min="0.01" placeholder="0.00">
+                  </div>
                 </div>
-              </div>
-              <div class="form-row-2">
-                <div class="field">
-                  <label for="etf-fund-label">Initial Fund / Tranche</label>
-                  <input id="etf-fund-label" name="fundLabel" type="text" placeholder="e.g. Core Index Fund">
-                </div>
-                <div class="field">
-                  <label for="etf-initial-amount">Initial Amount <span class="optional">(opt.)</span></label>
-                  <input id="etf-initial-amount" name="initialAmount" type="number" step="0.01" min="0.01" placeholder="0.00">
-                </div>
-              </div>
-              <label class="checkbox-row">
-                <input id="etf-adjust-balance" type="checkbox">
-                <span>Subtract initial amount from Main Balance</span>
-              </label>
-              <button type="submit" class="btn btn-primary btn-block">Add ETF</button>
-            </form>
+                <label class="checkbox-row">
+                  <input id="etf-adjust-balance" type="checkbox">
+                  <span>Subtract initial amount from Main Balance</span>
+                </label>
+                <button type="submit" class="btn btn-primary btn-block">Add ETF</button>
+              </form>
+            </details>
 
             <div id="etfs-list" class="item-list"></div>
           </article>
@@ -554,45 +566,51 @@
               <span id="stocks-badge-total" class="pill-badge tabular-nums">S$0.00</span>
             </div>
 
-            <form id="stock-form" class="stack-form compact-form">
-              <input type="hidden" id="stock-edit-id" value="">
-              <div class="form-row-2">
-                <div class="field">
-                  <label for="stock-company">Company</label>
-                  <input id="stock-company" name="company" type="text" placeholder="e.g. DBS Group" required>
+            <details id="stock-add-drawer" class="fold-add-drawer">
+              <summary class="fold-add-toggle">
+                <span id="stock-drawer-label">+ Add Stock</span>
+                <span class="drawer-chevron" aria-hidden="true"></span>
+              </summary>
+              <form id="stock-form" class="stack-form compact-form">
+                <input type="hidden" id="stock-edit-id" value="">
+                <div class="form-row-2">
+                  <div class="field">
+                    <label for="stock-company">Company</label>
+                    <input id="stock-company" name="company" type="text" placeholder="e.g. DBS Group" required>
+                  </div>
+                  <div class="field">
+                    <label for="stock-ticker">Ticker <span class="optional">(opt.)</span></label>
+                    <input id="stock-ticker" name="ticker" type="text" maxlength="16" placeholder="D05">
+                  </div>
+                </div>
+                <div class="form-row-2">
+                  <div class="field">
+                    <label for="stock-shares">Shares</label>
+                    <input id="stock-shares" name="shares" type="number" step="any" min="0.000001" placeholder="10" required>
+                  </div>
+                  <div class="field">
+                    <label for="stock-price">Current Price / Share</label>
+                    <input id="stock-price" name="pricePerShare" type="number" step="0.01" min="0" placeholder="0.00" required>
+                  </div>
                 </div>
                 <div class="field">
-                  <label for="stock-ticker">Ticker <span class="optional">(opt.)</span></label>
-                  <input id="stock-ticker" name="ticker" type="text" maxlength="16" placeholder="D05">
+                  <label for="stock-buy-price">Avg Buy Price / Share <span class="optional">(opt., for growth tracking)</span></label>
+                  <input id="stock-buy-price" name="buyPrice" type="number" step="0.01" min="0" placeholder="Same as current price if blank">
                 </div>
-              </div>
-              <div class="form-row-2">
-                <div class="field">
-                  <label for="stock-shares">Shares</label>
-                  <input id="stock-shares" name="shares" type="number" step="any" min="0.000001" placeholder="10" required>
+                <div class="computed-preview">
+                  <span>Position Value</span>
+                  <strong id="stock-preview-total" class="tabular-nums">S$0.00</strong>
                 </div>
-                <div class="field">
-                  <label for="stock-price">Current Price / Share</label>
-                  <input id="stock-price" name="pricePerShare" type="number" step="0.01" min="0" placeholder="0.00" required>
+                <label class="checkbox-row">
+                  <input id="stock-adjust-balance" type="checkbox">
+                  <span id="stock-cash-impact" class="tabular-nums">Adjust Main Balance for share changes</span>
+                </label>
+                <div class="form-actions-inline">
+                  <button type="submit" id="stock-submit-btn" class="btn btn-primary btn-block">Add Stock</button>
+                  <button type="button" id="cancel-edit-stock" class="btn btn-secondary hidden">Cancel</button>
                 </div>
-              </div>
-              <div class="field">
-                <label for="stock-buy-price">Avg Buy Price / Share <span class="optional">(opt., for growth tracking)</span></label>
-                <input id="stock-buy-price" name="buyPrice" type="number" step="0.01" min="0" placeholder="Same as current price if blank">
-              </div>
-              <div class="computed-preview">
-                <span>Position Value</span>
-                <strong id="stock-preview-total" class="tabular-nums">S$0.00</strong>
-              </div>
-              <label class="checkbox-row">
-                <input id="stock-adjust-balance" type="checkbox">
-                <span id="stock-cash-impact" class="tabular-nums">Adjust Main Balance for share changes</span>
-              </label>
-              <div class="form-actions-inline">
-                <button type="submit" id="stock-submit-btn" class="btn btn-primary btn-block">Add Stock</button>
-                <button type="button" id="cancel-edit-stock" class="btn btn-secondary hidden">Cancel</button>
-              </div>
-            </form>
+              </form>
+            </details>
 
             <div id="stocks-list" class="item-list"></div>
           </article>
@@ -607,45 +625,51 @@
               <span id="commodities-badge-total" class="pill-badge tabular-nums">S$0.00</span>
             </div>
 
-            <form id="commodity-form" class="stack-form compact-form">
-              <input type="hidden" id="commodity-edit-id" value="">
-              <div class="form-row-2">
-                <div class="field">
-                  <label for="commodity-name">Commodity</label>
-                  <input id="commodity-name" name="name" type="text" placeholder="e.g. Gold, Silver, Oil" required>
+            <details id="commodity-add-drawer" class="fold-add-drawer">
+              <summary class="fold-add-toggle">
+                <span id="commodity-drawer-label">+ Add Commodity</span>
+                <span class="drawer-chevron" aria-hidden="true"></span>
+              </summary>
+              <form id="commodity-form" class="stack-form compact-form">
+                <input type="hidden" id="commodity-edit-id" value="">
+                <div class="form-row-2">
+                  <div class="field">
+                    <label for="commodity-name">Commodity</label>
+                    <input id="commodity-name" name="name" type="text" placeholder="e.g. Gold, Silver, Oil" required>
+                  </div>
+                  <div class="field">
+                    <label for="commodity-unit">Unit <span class="optional">(opt.)</span></label>
+                    <input id="commodity-unit" name="unit" type="text" maxlength="16" placeholder="oz, g, kg, bbl">
+                  </div>
+                </div>
+                <div class="form-row-2">
+                  <div class="field">
+                    <label for="commodity-quantity">Quantity</label>
+                    <input id="commodity-quantity" name="quantity" type="number" step="any" min="0.000001" placeholder="1.5" required>
+                  </div>
+                  <div class="field">
+                    <label for="commodity-price">Current Price / Unit</label>
+                    <input id="commodity-price" name="pricePerUnit" type="number" step="0.01" min="0" placeholder="0.00" required>
+                  </div>
                 </div>
                 <div class="field">
-                  <label for="commodity-unit">Unit <span class="optional">(opt.)</span></label>
-                  <input id="commodity-unit" name="unit" type="text" maxlength="16" placeholder="oz, g, kg, bbl">
+                  <label for="commodity-buy-price">Avg Buy Price / Unit <span class="optional">(opt., for growth tracking)</span></label>
+                  <input id="commodity-buy-price" name="buyPrice" type="number" step="0.01" min="0" placeholder="Same as current price if blank">
                 </div>
-              </div>
-              <div class="form-row-2">
-                <div class="field">
-                  <label for="commodity-quantity">Quantity</label>
-                  <input id="commodity-quantity" name="quantity" type="number" step="any" min="0.000001" placeholder="1.5" required>
+                <div class="computed-preview">
+                  <span>Position Value</span>
+                  <strong id="commodity-preview-total" class="tabular-nums">S$0.00</strong>
                 </div>
-                <div class="field">
-                  <label for="commodity-price">Current Price / Unit</label>
-                  <input id="commodity-price" name="pricePerUnit" type="number" step="0.01" min="0" placeholder="0.00" required>
+                <label class="checkbox-row">
+                  <input id="commodity-adjust-balance" type="checkbox">
+                  <span id="commodity-cash-impact" class="tabular-nums">Subtract purchase cost from Main Balance</span>
+                </label>
+                <div class="form-actions-inline">
+                  <button type="submit" id="commodity-submit-btn" class="btn btn-primary btn-block">Add Commodity</button>
+                  <button type="button" id="cancel-edit-commodity" class="btn btn-secondary hidden">Cancel</button>
                 </div>
-              </div>
-              <div class="field">
-                <label for="commodity-buy-price">Avg Buy Price / Unit <span class="optional">(opt., for growth tracking)</span></label>
-                <input id="commodity-buy-price" name="buyPrice" type="number" step="0.01" min="0" placeholder="Same as current price if blank">
-              </div>
-              <div class="computed-preview">
-                <span>Position Value</span>
-                <strong id="commodity-preview-total" class="tabular-nums">S$0.00</strong>
-              </div>
-              <label class="checkbox-row">
-                <input id="commodity-adjust-balance" type="checkbox">
-                <span id="commodity-cash-impact" class="tabular-nums">Subtract purchase cost from Main Balance</span>
-              </label>
-              <div class="form-actions-inline">
-                <button type="submit" id="commodity-submit-btn" class="btn btn-primary btn-block">Add Commodity</button>
-                <button type="button" id="cancel-edit-commodity" class="btn btn-secondary hidden">Cancel</button>
-              </div>
-            </form>
+              </form>
+            </details>
 
             <div id="commodities-list" class="item-list"></div>
           </article>

@@ -1360,6 +1360,8 @@
 
   function startEditStock(stock) {
     ui.editingStockId = stock.id;
+    $('stock-add-drawer').open = true;
+    $('stock-drawer-label').textContent = 'Edit Stock';
     $('stock-edit-id').value = stock.id;
     $('stock-company').value = stock.company;
     $('stock-ticker').value = stock.ticker || '';
@@ -1378,8 +1380,10 @@
     $('stock-edit-id').value = '';
     $('stock-form').reset();
     $('stock-adjust-balance').checked = Boolean(state.settings.syncInvestmentsWithBalance);
+    $('stock-drawer-label').textContent = '+ Add Stock';
     $('stock-submit-btn').textContent = 'Add Stock';
     $('cancel-edit-stock').classList.add('hidden');
+    $('stock-add-drawer').open = false;
     updateStockPreview();
   }
 
@@ -1494,6 +1498,8 @@
 
   function startEditCommodity(item) {
     ui.editingCommodityId = item.id;
+    $('commodity-add-drawer').open = true;
+    $('commodity-drawer-label').textContent = 'Edit Commodity';
     $('commodity-edit-id').value = item.id;
     $('commodity-name').value = item.name;
     $('commodity-unit').value = item.unit === 'units' ? '' : (item.unit || '');
@@ -1512,8 +1518,10 @@
     $('commodity-edit-id').value = '';
     $('commodity-form').reset();
     $('commodity-adjust-balance').checked = Boolean(state.settings.syncInvestmentsWithBalance);
+    $('commodity-drawer-label').textContent = '+ Add Commodity';
     $('commodity-submit-btn').textContent = 'Add Commodity';
     $('cancel-edit-commodity').classList.add('hidden');
+    $('commodity-add-drawer').open = false;
     updateCommodityPreview();
   }
 
@@ -2563,6 +2571,7 @@
         adjustBalance: $('bond-adjust-balance').checked
       });
       e.target.reset();
+      $('bond-add-drawer').open = false;
       persistAndRender();
     });
 
@@ -2579,10 +2588,16 @@
         adjustBalance: $('etf-adjust-balance').checked
       });
       e.target.reset();
+      $('etf-add-drawer').open = false;
       persistAndRender();
     });
 
     // Stock Form
+    $('stock-add-drawer').addEventListener('toggle', () => {
+      if (!$('stock-add-drawer').open && ui.editingStockId) {
+        cancelEditStock();
+      }
+    });
     $('stock-shares').addEventListener('input', updateStockPreview);
     $('stock-price').addEventListener('input', updateStockPreview);
     $('stock-buy-price').addEventListener('input', updateStockPreview);
@@ -2604,12 +2619,18 @@
       } else {
         state = Store.addStock(state, payload);
         e.target.reset();
+        $('stock-add-drawer').open = false;
         updateStockPreview();
       }
       persistAndRender();
     });
 
     // Commodity Form
+    $('commodity-add-drawer').addEventListener('toggle', () => {
+      if (!$('commodity-add-drawer').open && ui.editingCommodityId) {
+        cancelEditCommodity();
+      }
+    });
     $('commodity-quantity').addEventListener('input', updateCommodityPreview);
     $('commodity-price').addEventListener('input', updateCommodityPreview);
     $('commodity-buy-price').addEventListener('input', updateCommodityPreview);
@@ -2631,6 +2652,7 @@
       } else {
         state = Store.addCommodity(state, payload);
         e.target.reset();
+        $('commodity-add-drawer').open = false;
         updateCommodityPreview();
       }
       persistAndRender();
